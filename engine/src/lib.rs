@@ -14,6 +14,7 @@ pub mod demos;
 pub mod log;
 pub mod memory;
 pub mod program;
+pub mod review;
 pub mod progression;
 pub mod testkit;
 pub mod volume;
