@@ -564,7 +564,10 @@ mod tests {
             },
             ..AppData::default()
         };
-        assert_eq!(merge(&fresh, &c, 10).coach.decision("y"), Decision::Dismissed);
+        assert_eq!(
+            merge(&fresh, &c, 10).coach.decision("y"),
+            Decision::Dismissed
+        );
         // Marks for messages that are gone go too.
         c.coach.mark_dismissed("gone");
         c.coach.mark_undone("gone");

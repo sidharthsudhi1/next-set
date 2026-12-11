@@ -60,6 +60,9 @@ pub struct AppData {
     /// This week's sessions, when the coach changed them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub week_plan: Option<WeekPlan>,
+    /// What Undo puts back after the coach's latest change was applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<crate::change::Undo>,
 }
 
 impl Default for AppData {
@@ -77,6 +80,7 @@ impl Default for AppData {
             deleted_logs: Vec::new(),
             body: Vec::new(),
             week_plan: None,
+            undo: None,
         }
     }
 }
