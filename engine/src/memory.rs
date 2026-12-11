@@ -72,6 +72,27 @@ pub struct CoachMemory {
     /// Ids of coach messages whose proposed change was applied.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub applied: Vec<String>,
+    /// Ids of coach messages whose proposed change was dismissed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dismissed: Vec<String>,
+    /// Ids of coach messages whose applied change was undone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undone: Vec<String>,
+}
+
+/// What the athlete did with a proposed change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Waiting,
+    Dismissed,
+    Applied,
+    Undone,
+}
+
+fn push_once(list: &mut Vec<String>, id: &str) {
+    if !list.iter().any(|a| a == id) {
+        list.push(id.to_string());
+    }
 }
 
 impl CoachMemory {
@@ -84,24 +105,49 @@ impl CoachMemory {
         self.chat.push(msg);
         let extra = self.chat.len().saturating_sub(MAX_CHAT);
         self.chat.drain(..extra);
-        self.drop_stale_applied();
+        self.drop_stale_marks();
     }
 
     /// Marks the change proposed in message `id` as applied.
     pub fn mark_applied(&mut self, id: &str) {
-        if !self.applied.iter().any(|a| a == id) {
-            self.applied.push(id.to_string());
-        }
+        push_once(&mut self.applied, id);
     }
 
     pub fn is_applied(&self, id: &str) -> bool {
         self.applied.iter().any(|a| a == id)
     }
 
-    /// Forgets applied marks for messages no longer kept.
-    fn drop_stale_applied(&mut self) {
+    pub fn mark_dismissed(&mut self, id: &str) {
+        push_once(&mut self.dismissed, id);
+    }
+
+    pub fn mark_undone(&mut self, id: &str) {
+        push_once(&mut self.undone, id);
+    }
+
+    /// What became of the change proposed in message `id`. The marks only
+    /// add up, so merging two copies can't bring an earlier state back:
+    /// undone beats applied, and applied beats dismissed.
+    pub fn decision(&self, id: &str) -> Decision {
+        let has = |list: &[String]| list.iter().any(|a| a == id);
+        if has(&self.undone) {
+            Decision::Undone
+        } else if has(&self.applied) {
+            Decision::Applied
+        } else if has(&self.dismissed) {
+            Decision::Dismissed
+        } else {
+            Decision::Waiting
+        }
+    }
+
+    /// Forgets the marks of messages no longer kept.
+    fn drop_stale_marks(&mut self) {
         let chat = &self.chat;
-        self.applied.retain(|id| chat.iter().any(|m| &m.id == id));
+        let kept = |id: &String| chat.iter().any(|m| &m.id == id);
+        self.applied.retain(kept);
+        self.dismissed.retain(kept);
+        self.undone.retain(kept);
     }
 
     pub fn forget_note(&mut self, id: &str, now_ms: i64) {
@@ -285,11 +331,17 @@ pub fn merge(local: &AppData, remote: &AppData, now_ms: i64) -> AppData {
     let extra = chat.len().saturating_sub(MAX_CHAT);
     chat.drain(..extra);
     out.coach.chat = chat;
-    // Applied on either phone means applied.
+    // Applied, dismissed or undone on either phone stays so.
     for id in local.coach.applied.iter().chain(&remote.coach.applied) {
         out.coach.mark_applied(id);
     }
-    out.coach.drop_stale_applied();
+    for id in local.coach.dismissed.iter().chain(&remote.coach.dismissed) {
+        out.coach.mark_dismissed(id);
+    }
+    for id in local.coach.undone.iter().chain(&remote.coach.undone) {
+        out.coach.mark_undone(id);
+    }
+    out.coach.drop_stale_marks();
 
     out.updated_ms = local.updated_ms.max(remote.updated_ms);
     out
@@ -430,6 +482,7 @@ mod tests {
                 notes: vec![note("n1", "Left knee sore on squats", 5)],
                 chat: vec![msg("m1", 5, "hi")],
                 applied: vec!["m1".into()],
+                ..CoachMemory::default()
             },
             next_session: 2,
             updated_ms: 5,
@@ -474,13 +527,71 @@ mod tests {
     }
 
     #[test]
+    fn a_proposal_waits_until_it_is_dismissed_applied_or_undone() {
+        let mut m = CoachMemory::default();
+        assert_eq!(m.decision("y"), Decision::Waiting);
+        m.mark_dismissed("y");
+        assert_eq!(m.decision("y"), Decision::Dismissed);
+        // A dismissed change can still be applied from the chat.
+        m.mark_applied("y");
+        assert_eq!(m.decision("y"), Decision::Applied);
+        m.mark_undone("y");
+        assert_eq!(m.decision("y"), Decision::Undone);
+        // Marks only add up, so an earlier state never comes back.
+        m.mark_dismissed("y");
+        m.mark_applied("y");
+        assert_eq!(m.decision("y"), Decision::Undone);
+        assert_eq!(m.decision("other"), Decision::Waiting);
+    }
+
+    #[test]
+    fn an_undo_on_one_phone_wins_over_the_apply_on_the_other() {
+        let mut a = AppData::default();
+        a.coach.chat = vec![msg("x", 1, "Two days?"), msg("y", 2, "<change>{}</change>")];
+        a.coach.mark_applied("y");
+        // The backup has the apply; this phone then undid it.
+        let mut b = a.clone();
+        b.coach.mark_undone("y");
+        assert_eq!(merge(&a, &b, 10).coach.decision("y"), Decision::Undone);
+        assert_eq!(merge(&b, &a, 10).coach.decision("y"), Decision::Undone);
+        let mut c = AppData::default();
+        c.coach.chat = a.coach.chat.clone();
+        c.coach.mark_dismissed("y");
+        let fresh = AppData {
+            coach: CoachMemory {
+                chat: a.coach.chat.clone(),
+                ..CoachMemory::default()
+            },
+            ..AppData::default()
+        };
+        assert_eq!(merge(&fresh, &c, 10).coach.decision("y"), Decision::Dismissed);
+        // Marks for messages that are gone go too.
+        c.coach.mark_dismissed("gone");
+        c.coach.mark_undone("gone");
+        let m = merge(&fresh, &c, 10).coach;
+        assert_eq!((m.dismissed, m.undone), (vec!["y".to_string()], Vec::new()));
+    }
+
+    #[test]
+    fn marks_leave_with_their_messages() {
+        let mut m = CoachMemory::default();
+        m.add_message(msg("0", 0, "<change>{}</change>"));
+        m.mark_dismissed("0");
+        m.mark_undone("0");
+        for i in 1..=(MAX_CHAT as i64) {
+            m.add_message(msg(&i.to_string(), i, "x"));
+        }
+        assert!(m.dismissed.is_empty() && m.undone.is_empty());
+    }
+
+    #[test]
     fn merging_a_copy_with_itself_changes_nothing() {
         let a = AppData {
             logs: vec![workout(1, "A")],
             coach: CoachMemory {
                 notes: vec![note("n1", "x", 1)],
                 chat: vec![msg("m", 1, "hi")],
-                applied: Vec::new(),
+                ..CoachMemory::default()
             },
             updated_ms: 7,
             ..AppData::default()
@@ -493,7 +604,7 @@ mod tests {
         let mut m = CoachMemory {
             notes: vec![note("a", "Knee sore", 1), note("b", "Trains mornings", 1)],
             chat: Vec::new(),
-            applied: Vec::new(),
+            ..CoachMemory::default()
         };
         let mut n = 0;
         let mut next = || {
@@ -540,7 +651,7 @@ mod tests {
         let mut m = CoachMemory {
             notes: vec![note("a", "x", 0)],
             chat: Vec::new(),
-            applied: Vec::new(),
+            ..CoachMemory::default()
         };
         m.forget_note("a", DAY);
         m.apply_notes(&[], 100 * DAY, &mut || "n".into());
