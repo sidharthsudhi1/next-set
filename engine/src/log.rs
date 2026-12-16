@@ -105,6 +105,9 @@ pub struct WorkoutLog {
     /// The general warm-up was marked done.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub warmed_up: bool,
+    /// When Finish was tapped. 0 for a workout logged before end times were kept.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ended_ms: i64,
 }
 
 fn is_zero(n: &i64) -> bool {
@@ -211,6 +214,7 @@ impl WorkoutLog {
             deload,
             edited_ms: 0,
             warmed_up: false,
+            ended_ms: 0,
         }
     }
 
@@ -264,6 +268,13 @@ impl WorkoutLog {
     }
 
     /// Keeps only completed sets. `None` if nothing was completed.
+    /// Minutes from Start to Finish, warm-up included, to the nearest minute.
+    /// None without an end time, or when the clock went back in between.
+    pub fn minutes(&self) -> Option<i64> {
+        let ms = self.ended_ms - self.started_ms;
+        (self.ended_ms > 0 && ms >= 0).then(|| (ms + 30_000) / 60_000)
+    }
+
     pub fn finished(mut self) -> Option<Self> {
         for e in &mut self.exercises {
             e.sets.retain(|s| s.done);
@@ -441,6 +452,24 @@ pub fn fmt_set(set: &SetLog) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn minutes_round_from_start_to_finish() {
+        let json = r#"{"started_ms":0,"session_index":0,"session_name":"Upper A","exercises":[]}"#;
+        let mut w: WorkoutLog = serde_json::from_str(json).unwrap();
+        // Logged before end times were kept: no length to show.
+        assert_eq!(w.ended_ms, 0);
+        assert_eq!(w.minutes(), None);
+        assert_eq!(serde_json::to_string(&w).unwrap(), json);
+        w.started_ms = 1_000;
+        w.ended_ms = 1_000 + 47 * 60_000 + 30_000;
+        assert_eq!(w.minutes(), Some(48));
+        w.ended_ms = 1_000 + 47 * 60_000 + 29_999;
+        assert_eq!(w.minutes(), Some(47));
+        // A phone clock set back mid-workout.
+        w.ended_ms = 500;
+        assert_eq!(w.minutes(), None);
+    }
+
     fn set(weight_kg: f32, reps: u8, rir: Option<u8>) -> SetLog {
         SetLog {
             weight_kg,
@@ -481,6 +510,7 @@ mod tests {
             deload: false,
             edited_ms: 0,
             warmed_up: false,
+            ended_ms: 0,
         }
     }
 
@@ -644,6 +674,7 @@ mod tests {
             deload: false,
             edited_ms: 0,
             warmed_up: false,
+            ended_ms: 0,
         };
         let warm = SetLog {
             kind: SetKind::Warmup,

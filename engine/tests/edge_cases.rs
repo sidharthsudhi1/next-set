@@ -48,6 +48,7 @@ fn workout(started_ms: i64, exercises: Vec<(&str, Vec<SetLog>)>) -> WorkoutLog {
         deload: false,
         edited_ms: 0,
         warmed_up: false,
+        ended_ms: 0,
     }
 }
 
@@ -104,7 +105,7 @@ fn backup_with_history_and_active_workout_round_trips() {
                 *s = set(20.0 + i as f32 * 2.5, 8, Some(2), true);
             }
         }
-        data.finish_workout();
+        data.finish_workout(i64::from(day as u8) * 86_400_000 + 3_600_000);
     }
     data.start_workout(0, 10 * 86_400_000, 0, None);
     data.last_backup_ms = Some(123);
@@ -118,7 +119,7 @@ fn rotation_wraps_after_the_last_session() {
     let mut data = with_plan(3);
     data.start_workout(2, 0, 0, None);
     data.active.as_mut().unwrap().exercises[0].sets[0] = set(50.0, 8, None, true);
-    data.finish_workout();
+    data.finish_workout(3_600_000);
     assert_eq!(data.next_session, 0);
 }
 
@@ -136,7 +137,7 @@ fn starting_a_missing_session_does_nothing() {
 fn finishing_with_nothing_active_does_nothing() {
     let mut data = with_plan(4);
     let before = data.clone();
-    data.finish_workout();
+    data.finish_workout(3_600_000);
     assert_eq!(data, before);
 }
 
@@ -149,7 +150,7 @@ fn finishing_after_the_plan_shrank_does_not_panic() {
         days: 2,
         ..Settings::default()
     }));
-    data.finish_workout();
+    data.finish_workout(3_600_000);
     assert_eq!(data.next_session, 0);
     assert_eq!(data.logs.len(), 1);
 }
@@ -162,7 +163,7 @@ fn unfinished_sets_are_not_logged() {
     w.exercises[0].sets[0] = set(60.0, 8, None, true);
     w.exercises[0].sets[1] = set(60.0, 8, None, false);
     w.exercises[1].sets[0] = set(0.0, 0, None, false);
-    data.finish_workout();
+    data.finish_workout(3_600_000);
     let log = &data.logs[0];
     assert_eq!(log.exercises.len(), 1);
     assert_eq!(log.exercises[0].sets.len(), 1);

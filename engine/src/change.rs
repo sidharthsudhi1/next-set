@@ -844,7 +844,7 @@ mod tests {
                 s.reps = 8;
             }
         }
-        d.finish_workout();
+        d.finish_workout(at_ms + 3_600_000);
     }
 
     #[test]
@@ -1153,6 +1153,7 @@ mod tests {
             deload: false,
             edited_ms: 0,
             warmed_up: false,
+            ended_ms: 0,
         });
         assert_eq!(d.left_this_week(WEEK).len(), 4);
     }

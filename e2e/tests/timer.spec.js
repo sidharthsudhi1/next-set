@@ -1,4 +1,4 @@
-import { test, expect, open, tab, resume, makePlan, startSession, logSet } from './helpers.js';
+import { test, expect, open, tab, resume, makePlan, startSession, logSet, stored } from './helpers.js';
 
 // The page clock is faked, so minutes of rest run in milliseconds.
 test.beforeEach(async ({ page }) => {
@@ -127,4 +127,16 @@ test('the ring in the bar shows the share of the rest that is left', async ({ pa
   await expect.poll(share).toBeCloseTo(1, 1);
   await page.clock.fastForward(60_000);
   await expect.poll(share).toBeCloseTo(0.5, 1);
+});
+
+test('finishing saves how long the workout took, warm-up included, and history shows it', async ({ page }) => {
+  await logSet(page, 0, { kg: 60, reps: 8 });
+  await page.clock.fastForward(47 * 60_000 + 40_000);
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  const saved = (await stored(page)).logs[0];
+  expect(Math.round((saved.ended_ms - saved.started_ms) / 60_000)).toBe(48);
+  await expect(page.locator('section.summary')).toContainText('48 min');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await tab(page, 'Progress');
+  await expect(page.locator('ul.workouts li .muted').first()).toContainText('· 48 min ·');
 });

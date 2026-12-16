@@ -14,6 +14,7 @@
 use crate::block::DEFAULT_BLOCK_WEEKS;
 use crate::catalog::{CATALOG, Equipment, Exercise, Joint, Muscle, Pattern, exercise, strains};
 use crate::volume::{Volume, fmt_sets, plan_frequency, plan_volume, sets};
+use crate::warmup;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -158,6 +159,14 @@ impl Session {
 
     pub fn minutes(&self) -> u32 {
         self.seconds().div_ceil(60)
+    }
+
+    /// About how long the general warm-up before the session takes. Not in
+    /// `minutes`, which is the lifting that the session length allows for.
+    pub fn warm_up_minutes(&self) -> u32 {
+        warmup::minutes(&warmup::warm_up(
+            self.exercises.iter().map(|e| e.exercise_id.as_str()),
+        ))
     }
 }
 
@@ -493,6 +502,29 @@ mod tests {
             session_minutes,
             ..Settings::default()
         }
+    }
+
+    #[test]
+    fn the_warm_up_is_timed_apart_from_the_lifting() {
+        let upper = Session {
+            name: "Upper".into(),
+            exercises: ["bench-press", "lat-pulldown", "seated-cable-row"]
+                .into_iter()
+                .map(|id| PlannedExercise {
+                    exercise_id: id.into(),
+                    sets: 3,
+                    rep_min: 6,
+                    rep_max: 10,
+                    rir_min: 1,
+                    rir_max: 3,
+                    rest_s: 120,
+                })
+                .collect(),
+        };
+        // 5 min easy cardio, then arm circles, incline push-ups and arm swings.
+        assert_eq!(upper.warm_up_minutes(), 8);
+        // 9 sets of 45 s work and 2 min rest.
+        assert_eq!(upper.minutes(), 25);
     }
 
     #[test]

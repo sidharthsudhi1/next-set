@@ -246,10 +246,11 @@ impl AppData {
     /// Saves completed sets to the log and moves the rotation on, or, in a
     /// changed week, crosses the session off the week.
     /// A workout with no completed sets is dropped and the rotation stays put.
-    pub fn finish_workout(&mut self) {
-        let Some(done) = self.active.take().and_then(WorkoutLog::finished) else {
+    pub fn finish_workout(&mut self, now_ms: i64) {
+        let Some(mut done) = self.active.take().and_then(WorkoutLog::finished) else {
             return;
         };
+        done.ended_ms = now_ms;
         if let Some(week) = self.week_plan.as_mut()
             && week
                 .sessions
@@ -291,7 +292,7 @@ mod tests {
         first.weight_kg = 80.0;
         first.reps = 8;
         first.done = true;
-        data.finish_workout();
+        data.finish_workout(1_500);
         assert!(data.active.is_none());
         assert_eq!(data.logs.len(), 1);
         assert_eq!(data.logs[0].exercises.len(), 1);
@@ -300,10 +301,23 @@ mod tests {
     }
 
     #[test]
+    fn finishing_records_when_the_workout_ended() {
+        let mut data = with_plan();
+        data.start_workout(0, 1_000, 0, None);
+        let first = &mut data.active.as_mut().unwrap().exercises[0].sets[0];
+        first.reps = 8;
+        first.done = true;
+        let ended = 1_000 + 52 * 60_000 + 20_000;
+        data.finish_workout(ended);
+        assert_eq!(data.logs[0].ended_ms, ended);
+        assert_eq!(data.logs[0].minutes(), Some(52));
+    }
+
+    #[test]
     fn empty_workout_is_dropped() {
         let mut data = with_plan();
         data.start_workout(2, 1_000, 0, None);
-        data.finish_workout();
+        data.finish_workout(1_500);
         assert!(data.logs.is_empty());
         assert_eq!(data.next_session, 0);
     }
@@ -316,7 +330,7 @@ mod tests {
         first.weight_kg = 82.5;
         first.reps = 8;
         first.done = true;
-        data.finish_workout();
+        data.finish_workout(1_500);
         // Same session again, so the same first exercise.
         data.start_workout(0, 2_000, 0, None);
         assert_eq!(data.active.unwrap().exercises[0].sets[0].weight_kg, 82.5);
@@ -439,7 +453,7 @@ mod tests {
             s.reps = planned.rep_min;
             s.done = true;
         }
-        data.finish_workout();
+        data.finish_workout(1_500);
 
         data.deload_now(101);
         assert!(data.block(101).unwrap().deload());
@@ -454,7 +468,7 @@ mod tests {
         for s in &mut data.active.as_mut().unwrap().exercises[0].sets {
             s.done = true;
         }
-        data.finish_workout();
+        data.finish_workout(2_500);
         // After the deload, the next target ignores the lighter week.
         data.new_block(102);
         data.start_workout(0, 3_000, 102, None);
@@ -472,7 +486,7 @@ mod tests {
             s.reps = 8;
             s.done = true;
         }
-        data.finish_workout();
+        data.finish_workout(1_500);
         let mut copy = data.logs[0].clone();
         copy.exercises[0].sets[0].weight_kg = 62.5;
         copy.exercises[0].sets[1].reps = 0;
