@@ -137,7 +137,7 @@ const DELOAD_NOW: &str = "I feel beaten up and my sleep is bad. Can I deload thi
 /// A deload proposed with its change, which the athlete hasn't applied.
 const DELOAD_PROPOSED: &str = concat!(
     "Taking your deload now makes sense: this week gets half the sets, about 10% lighter, with 2 more reps in reserve. ",
-    "Have a look at Before and After, and tap Apply if it suits you.\n\n",
+    "Tap Review to see it, and Apply if it suits you.\n\n",
     r#"<change>{"change":"deload"}</change>"#,
 );
 const KNEE_NOTE: &str = "Left knee sore on squats";
@@ -1665,7 +1665,7 @@ mod tests {
 
     // The agent's turn, driven by scripted /agent answers.
 
-    const GOOD: &str = "You can fit this week's work into two sessions. The change below turns the three sessions you have left into two that cover what the week still lacks. Have a look at Before and After, and tap Apply if it suits you.";
+    const GOOD: &str = "You can fit this week's work into two sessions. The change below turns the three sessions you have left into two that cover what the week still lacks. Tap Review to see it, and Apply if it suits you.";
 
     fn route(intent: &str) -> serde_json::Value {
         serde_json::json!({ "intent": intent, "fallback": false, "usage": {} })
