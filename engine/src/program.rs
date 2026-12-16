@@ -16,6 +16,7 @@ use crate::catalog::{CATALOG, Equipment, Exercise, Joint, Muscle, Pattern, exerc
 use crate::volume::{Volume, fmt_sets, plan_frequency, plan_volume, sets};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 
 /// Extra weekly sets for a focus muscle, within the 20-set ceiling.
 pub const FOCUS_EXTRA: u8 = 4;
@@ -45,6 +46,9 @@ pub struct Settings {
     /// Exercises swapped for good: plans use the value instead of the key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub swaps: BTreeMap<String, String>,
+    /// How the week is divided into sessions.
+    #[serde(default, skip_serializing_if = "is_auto")]
+    pub split: Split,
     /// Weeks in a training block, the deload week included.
     #[serde(
         default = "default_block_weeks",
@@ -63,6 +67,158 @@ fn is_default_block(weeks: &u8) -> bool {
 
 fn is_zero(n: &i64) -> bool {
     *n == 0
+}
+
+fn is_auto(split: &Split) -> bool {
+    *split == Split::Auto
+}
+
+/// How the week is divided into sessions. Split and full-body training build
+/// about the same muscle for the same weekly sets; training a muscle twice a
+/// week has a small edge over once (Schoenfeld, Ogborn and Krieger 2016), so
+/// plans warn when a muscle gets one day.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Split {
+    /// Picked from the days a week.
+    #[default]
+    Auto,
+    FullBody,
+    UpperLower,
+    PushPullLegs,
+    /// Push, pull and legs, then upper and lower (PPLUL).
+    PushPullLegsUpperLower,
+    /// Chest and back, shoulders and arms, legs.
+    Arnold,
+    /// One day each for chest, back, shoulders, arms and legs ("bro split").
+    BodyPart,
+    /// Power Hypertrophy Upper Lower.
+    Phul,
+    /// Power Hypertrophy Adaptive Training.
+    Phat,
+}
+
+impl Split {
+    pub const ALL: [Split; 9] = [
+        Split::Auto,
+        Split::FullBody,
+        Split::UpperLower,
+        Split::PushPullLegs,
+        Split::PushPullLegsUpperLower,
+        Split::Arnold,
+        Split::BodyPart,
+        Split::Phul,
+        Split::Phat,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Split::Auto => "Auto",
+            Split::FullBody => "Full body",
+            Split::UpperLower => "Upper/lower",
+            Split::PushPullLegs => "Push/pull/legs",
+            Split::PushPullLegsUpperLower => "Push/pull/legs + upper/lower",
+            Split::Arnold => "Arnold split",
+            Split::BodyPart => "Body part split",
+            Split::Phul => "PHUL",
+            Split::Phat => "PHAT",
+        }
+    }
+
+    /// What the days train, for the setup form.
+    pub fn about(self) -> &'static str {
+        match self {
+            Split::Auto => {
+                "Picked from your days: full body for 2 or 3, upper/lower for 4, push/pull/legs with upper/lower for 5, push/pull/legs twice for 6."
+            }
+            Split::FullBody => "Every session trains the whole body.",
+            Split::UpperLower => "Upper body one day, legs the next.",
+            Split::PushPullLegs => {
+                "Push: chest, shoulders, triceps. Pull: back, biceps. Legs. With fewer than 6 days, some muscles get one day a week."
+            }
+            Split::PushPullLegsUpperLower => {
+                "Push, pull and legs, then upper and lower: every muscle twice in 5 days."
+            }
+            Split::Arnold => {
+                "Chest and back, shoulders and arms, legs. With fewer than 6 days, some muscles get one day a week."
+            }
+            Split::BodyPart => {
+                "One day each for chest, back, shoulders, arms and legs: every muscle once a week."
+            }
+            Split::Phul => {
+                "A heavy upper and lower day for strength, then an upper and lower day with more reps for size."
+            }
+            Split::Phat => {
+                "A heavy upper and lower day for strength, then back and shoulders, legs, and chest and arms for size."
+            }
+        }
+    }
+
+    /// Training days a week the split is laid out for.
+    pub fn days(self) -> RangeInclusive<u8> {
+        match self {
+            Split::Auto | Split::FullBody | Split::UpperLower => 2..=6,
+            Split::PushPullLegs | Split::Arnold => 3..=6,
+            Split::Phul => 4..=4,
+            Split::PushPullLegsUpperLower | Split::BodyPart | Split::Phat => 5..=5,
+        }
+    }
+
+    pub fn fits(self, days: u8) -> bool {
+        self.days().contains(&days)
+    }
+
+    /// The closest day count the split is laid out for.
+    pub fn nearest_days(self, days: u8) -> u8 {
+        days.clamp(*self.days().start(), *self.days().end())
+    }
+
+    /// The sessions of a week, and a warning when the split doesn't fit the days.
+    fn layout(self, days: u8) -> (Vec<Day>, Option<String>) {
+        use Day::*;
+        if self == Split::Auto {
+            return (auto(days), None);
+        }
+        if !self.fits(days) {
+            let (lo, hi) = (*self.days().start(), *self.days().end());
+            let range = if lo == hi {
+                format!("{lo} days")
+            } else {
+                format!("{lo} to {hi} days")
+            };
+            let warning = format!(
+                "{} needs {range} a week, so this plan uses the usual split for {}.",
+                self.name(),
+                days.clamp(2, 6)
+            );
+            return (auto(days), Some(warning));
+        }
+        let cycle = |days_in_turn: &[Day]| -> Vec<Day> {
+            days_in_turn
+                .iter()
+                .copied()
+                .cycle()
+                .take(usize::from(days))
+                .collect()
+        };
+        let layout = match self {
+            Split::Auto => auto(days),
+            Split::FullBody => cycle(&[FullBody]),
+            Split::UpperLower => cycle(&[Upper, Lower]),
+            Split::PushPullLegs => cycle(&[Push, Pull, Legs]),
+            Split::PushPullLegsUpperLower => vec![Push, Pull, Legs, Upper, Lower],
+            Split::Arnold => cycle(&[ChestBack, ShouldersArms, Legs]),
+            Split::BodyPart => vec![Chest, Back, Shoulders, Arms, Legs],
+            Split::Phul => vec![UpperPower, LowerPower, UpperHypertrophy, LowerHypertrophy],
+            Split::Phat => vec![
+                UpperPower,
+                LowerPower,
+                BackShoulders,
+                LowerHypertrophy,
+                ChestArms,
+            ],
+        };
+        (layout, None)
+    }
 }
 
 impl Settings {
@@ -116,6 +272,7 @@ impl Default for Settings {
             focus: Vec::new(),
             spare: Vec::new(),
             swaps: BTreeMap::new(),
+            split: Split::Auto,
             block_weeks: DEFAULT_BLOCK_WEEKS,
         }
     }
@@ -222,6 +379,20 @@ enum Day {
     Push,
     Pull,
     Legs,
+    ChestBack,
+    ShouldersArms,
+    Chest,
+    Back,
+    Shoulders,
+    Arms,
+    /// PHUL and PHAT: heavy days, dosed for strength whatever the goal.
+    UpperPower,
+    LowerPower,
+    /// PHUL and PHAT: the upper or lower day for size, with other exercises.
+    UpperHypertrophy,
+    LowerHypertrophy,
+    BackShoulders,
+    ChestArms,
 }
 
 impl Day {
@@ -233,14 +404,77 @@ impl Day {
             Day::Push => "Push",
             Day::Pull => "Pull",
             Day::Legs => "Legs",
+            Day::ChestBack => "Chest & Back",
+            Day::ShouldersArms => "Shoulders & Arms",
+            Day::Chest => "Chest",
+            Day::Back => "Back",
+            Day::Shoulders => "Shoulders",
+            Day::Arms => "Arms",
+            Day::UpperPower => "Upper Power",
+            Day::LowerPower => "Lower Power",
+            Day::UpperHypertrophy => "Upper Hypertrophy",
+            Day::LowerHypertrophy => "Lower Hypertrophy",
+            Day::BackShoulders => "Back & Shoulders",
+            Day::ChestArms => "Chest & Arms",
         }
     }
 
-    /// Movement slots in priority order. When time is short the last ones go first.
+    fn power(self) -> bool {
+        matches!(self, Day::UpperPower | Day::LowerPower)
+    }
+
+    /// Shifts the exercise choice, so a hypertrophy day doesn't repeat its
+    /// power day's lifts.
+    fn offset(self) -> usize {
+        usize::from(matches!(
+            self,
+            Day::UpperHypertrophy | Day::LowerHypertrophy
+        ))
+    }
+
+    /// Movement slots in priority order. When time is short the last ones go
+    /// first. A pattern can come twice; the second takes another exercise.
     fn slots(self, variant: usize) -> Vec<Pattern> {
         use Pattern as P;
         let alt = variant % 2 == 1;
         match self {
+            Day::UpperPower | Day::UpperHypertrophy => Day::Upper.slots(variant),
+            Day::LowerPower | Day::LowerHypertrophy => Day::Lower.slots(variant),
+            Day::ChestBack => vec![
+                P::HorizontalPush,
+                P::VerticalPull,
+                P::HorizontalPull,
+                P::ChestFly,
+            ],
+            Day::ShouldersArms => vec![
+                P::VerticalPush,
+                P::LateralRaise,
+                P::TricepsExtension,
+                P::Curl,
+                P::RearDelt,
+            ],
+            Day::Chest => vec![P::HorizontalPush, P::HorizontalPush, P::ChestFly],
+            Day::Back => vec![
+                P::VerticalPull,
+                P::HorizontalPull,
+                P::HorizontalPull,
+                P::VerticalPull,
+            ],
+            Day::Shoulders => vec![
+                P::VerticalPush,
+                P::LateralRaise,
+                P::RearDelt,
+                P::LateralRaise,
+            ],
+            Day::Arms => vec![P::Curl, P::TricepsExtension, P::Curl, P::TricepsExtension],
+            Day::BackShoulders => vec![
+                P::VerticalPull,
+                P::HorizontalPull,
+                P::VerticalPush,
+                P::LateralRaise,
+                P::RearDelt,
+            ],
+            Day::ChestArms => vec![P::HorizontalPush, P::ChestFly, P::TricepsExtension, P::Curl],
             Day::FullBody => vec![
                 P::Squat,
                 P::HorizontalPush,
@@ -296,9 +530,9 @@ impl Day {
     }
 }
 
-/// Every split trains each muscle at least twice a week.
+/// The usual split, which trains each muscle at least twice a week.
 /// Two or three days: full body. Four or more: split the body.
-fn split(days: u8) -> Vec<Day> {
+fn auto(days: u8) -> Vec<Day> {
     use Day::*;
     match days {
         0..=2 => vec![FullBody; 2],
@@ -311,13 +545,18 @@ fn split(days: u8) -> Vec<Day> {
 
 /// Picks the exercise for a slot. Hypertrophy rotates variations across the
 /// week. Strength keeps the barbell main lift on A and C days and varies on B days.
-fn pick(pattern: Pattern, settings: &Settings, variant: usize) -> Option<&'static Exercise> {
+fn pick(
+    pattern: Pattern,
+    settings: &Settings,
+    goal: Goal,
+    variant: usize,
+) -> Option<&'static Exercise> {
     let fits: Vec<&'static Exercise> = CATALOG
         .iter()
         .filter(|e| e.pattern == pattern && settings.allows(e))
         .collect();
     let main = fits.iter().copied().find(|e| e.main_lift);
-    if let (Goal::Strength, Some(main)) = (settings.goal, main) {
+    if let (Goal::Strength, Some(main)) = (goal, main) {
         let others: Vec<&'static Exercise> =
             fits.iter().copied().filter(|e| !e.main_lift).collect();
         if variant.is_multiple_of(2) || others.is_empty() {
@@ -333,8 +572,12 @@ fn pick(pattern: Pattern, settings: &Settings, variant: usize) -> Option<&'stati
 }
 
 pub fn generate(settings: &Settings) -> Plan {
-    let sessions = build(settings, &split(settings.days), &Volume::new());
-    let warnings = warnings(&sessions, settings);
+    let (days, fallback) = settings.split.layout(settings.days);
+    let sessions = build(settings, &days, &Volume::new());
+    let warnings = fallback
+        .into_iter()
+        .chain(warnings(&sessions, settings))
+        .collect();
     Plan {
         sessions,
         warnings,
@@ -346,11 +589,7 @@ pub fn generate(settings: &Settings) -> Plan {
 /// week (`done`) count toward the targets, so the new sessions make up what
 /// is missing. One session is full body.
 pub fn rest_of_week(settings: &Settings, n: u8, done: &Volume) -> Vec<Session> {
-    let days = if n <= 1 {
-        vec![Day::FullBody]
-    } else {
-        split(n)
-    };
+    let days = if n <= 1 { vec![Day::FullBody] } else { auto(n) };
     build(settings, &days, done)
 }
 
@@ -369,13 +608,23 @@ fn build(settings: &Settings, days: &[Day], done: &Volume) -> Vec<Session> {
         } else {
             day.name().to_string()
         };
-        let mut exercises = Vec::new();
+        let variant = variant + day.offset();
+        let goal = if day.power() {
+            Goal::Strength
+        } else {
+            settings.goal
+        };
+        let mut exercises: Vec<PlannedExercise> = Vec::new();
         let mut maxes = Vec::new();
         for pattern in day.slots(variant) {
-            let Some(ex) = pick(pattern, settings, variant).map(|ex| settings.swapped(ex)) else {
+            // The first choice the session doesn't have yet.
+            let Some(ex) = (variant..variant + CATALOG.len())
+                .filter_map(|v| pick(pattern, settings, goal, v).map(|ex| settings.swapped(ex)))
+                .find(|ex| !exercises.iter().any(|pe| pe.exercise_id == ex.id))
+            else {
                 continue;
             };
-            let rx = prescription(settings.goal, ex);
+            let rx = prescription(goal, ex);
             exercises.push(PlannedExercise {
                 exercise_id: ex.id.to_string(),
                 sets: rx.min_sets,
@@ -493,6 +742,160 @@ mod tests {
             session_minutes,
             ..Settings::default()
         }
+    }
+
+    fn names(split: Split, days: u8) -> Vec<String> {
+        let s = Settings {
+            split,
+            days,
+            ..Settings::default()
+        };
+        generate(&s).sessions.into_iter().map(|x| x.name).collect()
+    }
+
+    #[test]
+    fn each_split_lays_out_its_week() {
+        use Split::*;
+        let cases: &[(Split, u8, &[&str])] = &[
+            (Auto, 4, &["Upper A", "Lower A", "Upper B", "Lower B"]),
+            (
+                FullBody,
+                4,
+                &["Full Body A", "Full Body B", "Full Body C", "Full Body D"],
+            ),
+            (UpperLower, 3, &["Upper A", "Lower", "Upper B"]),
+            (PushPullLegs, 3, &["Push", "Pull", "Legs"]),
+            (PushPullLegs, 4, &["Push A", "Pull", "Legs", "Push B"]),
+            (
+                PushPullLegs,
+                5,
+                &["Push A", "Pull A", "Legs", "Push B", "Pull B"],
+            ),
+            (
+                PushPullLegs,
+                6,
+                &["Push A", "Pull A", "Legs A", "Push B", "Pull B", "Legs B"],
+            ),
+            (
+                PushPullLegsUpperLower,
+                5,
+                &["Push", "Pull", "Legs", "Upper", "Lower"],
+            ),
+            (Arnold, 3, &["Chest & Back", "Shoulders & Arms", "Legs"]),
+            (
+                Arnold,
+                6,
+                &[
+                    "Chest & Back A",
+                    "Shoulders & Arms A",
+                    "Legs A",
+                    "Chest & Back B",
+                    "Shoulders & Arms B",
+                    "Legs B",
+                ],
+            ),
+            (BodyPart, 5, &["Chest", "Back", "Shoulders", "Arms", "Legs"]),
+            (
+                Phul,
+                4,
+                &[
+                    "Upper Power",
+                    "Lower Power",
+                    "Upper Hypertrophy",
+                    "Lower Hypertrophy",
+                ],
+            ),
+            (
+                Phat,
+                5,
+                &[
+                    "Upper Power",
+                    "Lower Power",
+                    "Back & Shoulders",
+                    "Lower Hypertrophy",
+                    "Chest & Arms",
+                ],
+            ),
+        ];
+        for &(split, days, want) in cases {
+            assert!(split.fits(days), "{split:?} {days}");
+            assert_eq!(names(split, days), want, "{split:?} {days}");
+        }
+    }
+
+    #[test]
+    fn a_split_that_does_not_fit_the_days_falls_back_and_says_so() {
+        assert!(!Split::BodyPart.fits(4));
+        let s = Settings {
+            split: Split::BodyPart,
+            days: 4,
+            ..Settings::default()
+        };
+        let plan = generate(&s);
+        assert_eq!(names(Split::BodyPart, 4), names(Split::Auto, 4));
+        assert!(
+            plan.warnings.contains(
+                &"Body part split needs 5 days a week, so this plan uses the usual split for 4."
+                    .to_string()
+            ),
+            "{:?}",
+            plan.warnings
+        );
+    }
+
+    #[test]
+    fn power_days_train_the_main_lifts_heavy() {
+        let s = Settings {
+            split: Split::Phul,
+            ..Settings::default()
+        };
+        let plan = generate(&s);
+        let bench = |name: &str| {
+            plan.sessions
+                .iter()
+                .find(|x| x.name == name)
+                .unwrap()
+                .exercises
+                .iter()
+                .find(|e| e.exercise_id == "bench-press")
+                .cloned()
+        };
+        let heavy = bench("Upper Power").expect("the power day benches");
+        assert_eq!(
+            (heavy.sets, heavy.rep_min, heavy.rep_max, heavy.rest_s),
+            (3, 3, 6, 180)
+        );
+        // The hypertrophy day presses something else, for more reps.
+        assert!(bench("Upper Hypertrophy").is_none());
+    }
+
+    #[test]
+    fn one_day_per_muscle_is_flagged_as_once_a_week() {
+        let s = Settings {
+            split: Split::BodyPart,
+            days: 5,
+            ..Settings::default()
+        };
+        let plan = generate(&s);
+        assert!(
+            plan.warnings
+                .contains(&"Chest: trained 1x a week. Aim for at least 2.".to_string())
+        );
+        let chest = &plan.sessions[0];
+        let ids: Vec<&str> = chest
+            .exercises
+            .iter()
+            .map(|e| e.exercise_id.as_str())
+            .collect();
+        assert!(ids.len() >= 3, "{ids:?}");
+    }
+
+    #[test]
+    fn settings_saved_before_splits_load_as_auto_and_save_the_same() {
+        let old = serde_json::to_value(Settings::default()).unwrap();
+        assert!(old.get("split").is_none());
+        let back: Settings = serde_json::from_value(old).unwrap();
+        assert_eq!(back.split, Split::Auto);
     }
 
     #[test]

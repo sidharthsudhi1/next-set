@@ -51,7 +51,13 @@ fn check(s: &Settings, plan: &Plan) {
                 session.name
             );
             seen.push(ex.id);
-            let rx = prescription(s.goal, ex);
+            // Power days (PHUL, PHAT) dose their lifts for strength.
+            let goal = if session.name.contains("Power") {
+                Goal::Strength
+            } else {
+                s.goal
+            };
+            let rx = prescription(goal, ex);
             assert!(
                 (rx.min_sets..=rx.max_sets).contains(&pe.sets),
                 "{ctx}: {} has {} sets",
@@ -94,8 +100,13 @@ fn check(s: &Settings, plan: &Plan) {
                 for pe in &session.exercises {
                     let ex = exercise(&pe.exercise_id).unwrap();
                     let room = session.seconds() + WORK_SECONDS + u32::from(pe.rest_s) <= cap;
+                    let goal = if session.name.contains("Power") {
+                        Goal::Strength
+                    } else {
+                        s.goal
+                    };
                     assert!(
-                        ex.primary != m || pe.sets >= prescription(s.goal, ex).max_sets || !room,
+                        ex.primary != m || pe.sets >= prescription(goal, ex).max_sets || !room,
                         "{ctx}: {m:?} is short but {} in {} could take a set",
                         ex.id,
                         session.name
@@ -132,6 +143,40 @@ fn every_combination_gives_a_valid_honest_plan() {
         }
     }
     assert_eq!(plans, 64 * 2 * 5 * 6 * 3);
+}
+
+#[test]
+fn every_split_gives_a_valid_honest_plan() {
+    let mut plans = 0;
+    for split in Split::ALL {
+        for equipment in equipment_sets() {
+            for goal in [Goal::Hypertrophy, Goal::Strength] {
+                for days in 2..=6 {
+                    for session_minutes in [45, 60, 90] {
+                        for weekly_sets in [10, 20] {
+                            let s = Settings {
+                                split,
+                                goal,
+                                days,
+                                session_minutes,
+                                weekly_sets,
+                                equipment: equipment.clone(),
+                                ..Settings::default()
+                            };
+                            let plan = generate(&s);
+                            check(&s, &plan);
+                            assert_eq!(plan, generate(&s), "{s:?}: not deterministic");
+                            // A split that doesn't fit the days says so.
+                            let fell_back = plan.warnings.iter().any(|w| w.contains("needs"));
+                            assert_eq!(fell_back, !split.fits(days), "{s:?}");
+                            plans += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(plans, Split::ALL.len() * 64 * 2 * 5 * 3 * 2);
 }
 
 #[test]
@@ -208,11 +253,23 @@ fn every_catalogue_pattern_used_by_a_template_has_a_bodyweight_or_gym_option() {
         Day::Push,
         Day::Pull,
         Day::Legs,
+        Day::ChestBack,
+        Day::ShouldersArms,
+        Day::Chest,
+        Day::Back,
+        Day::Shoulders,
+        Day::Arms,
+        Day::UpperPower,
+        Day::LowerPower,
+        Day::UpperHypertrophy,
+        Day::LowerHypertrophy,
+        Day::BackShoulders,
+        Day::ChestArms,
     ] {
         for variant in 0..3 {
             for pattern in day.slots(variant) {
                 assert!(
-                    pick(pattern, &Settings::default(), variant).is_some(),
+                    pick(pattern, &Settings::default(), Goal::Hypertrophy, variant).is_some(),
                     "{pattern:?} has no full-gym exercise"
                 );
             }

@@ -8,7 +8,7 @@ use crate::{local_week, now_ms};
 use engine::block::{BLOCK_WEEKS, DELOAD_ADVICE};
 use engine::catalog::{CATALOG, Equipment, Joint, Muscle, alternatives, exercise, strains};
 use engine::data::AppData;
-use engine::program::{FOCUS_EXTRA, Goal, Plan, Settings, fmt_rest, generate};
+use engine::program::{FOCUS_EXTRA, Goal, Plan, Settings, Split, fmt_rest, generate};
 use engine::volume::{fmt_sets, plan_frequency, plan_volume, sets};
 use leptos::prelude::*;
 
@@ -19,8 +19,13 @@ fn describe(s: &Settings) -> String {
         Goal::Hypertrophy => "Build muscle",
         Goal::Strength => "Get stronger",
     };
+    let split = if s.split == Split::Auto {
+        String::new()
+    } else {
+        format!(" · {}", s.split.name())
+    };
     let mut out = format!(
-        "{goal} · {} days · {} min · {} sets per muscle",
+        "{goal}{split} · {} days · {} min · {} sets per muscle",
         s.days, s.session_minutes, s.weekly_sets
     );
     if !s.focus.is_empty() {
@@ -149,14 +154,55 @@ pub fn PlanTab() -> impl IntoView {
                 </select>
             </label>
             <label>
-                "Days per week"
-                <select on:change:target=move |ev| {
-                    if let Ok(days) = ev.target().value().parse() {
-                        form.update(|f| f.days = days);
+                "Split"
+                <select
+                    prop:value=move || form.with(|f| format!("{:?}", f.split))
+                    on:change:target=move |ev| {
+                        let value = ev.target().value();
+                        if let Some(split) = Split::ALL.into_iter().find(|s| format!("{s:?}") == value) {
+                            // Days the split isn't laid out for move to the closest it is.
+                            form.update(|f| {
+                                f.split = split;
+                                f.days = split.nearest_days(f.days);
+                            });
+                        }
                     }
-                }>
+                >
+                    {Split::ALL
+                        .into_iter()
+                        .map(|s| {
+                            view! {
+                                <option value=format!("{s:?}") selected=initial.split == s>
+                                    {s.name()}
+                                </option>
+                            }
+                        })
+                        .collect_view()}
+                </select>
+            </label>
+            <p class="muted split-about">{move || form.with(|f| f.split.about())}</p>
+            <label>
+                "Days per week"
+                <select
+                    prop:value=move || form.with(|f| f.days.to_string())
+                    on:change:target=move |ev| {
+                        if let Ok(days) = ev.target().value().parse() {
+                            form.update(|f| f.days = days);
+                        }
+                    }
+                >
                     {(2..=6u8)
-                        .map(|n| view! { <option value=n.to_string() selected=initial.days == n>{n}</option> })
+                        .map(|n| {
+                            view! {
+                                <option
+                                    value=n.to_string()
+                                    selected=initial.days == n
+                                    disabled=move || form.with(|f| !f.split.fits(n))
+                                >
+                                    {n}
+                                </option>
+                            }
+                        })
                         .collect_view()}
                 </select>
             </label>

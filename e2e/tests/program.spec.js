@@ -159,3 +159,39 @@ test('swapping for good during a workout changes the plan everywhere', async ({ 
   expect(planIds(saved)).not.toContain('back-squat');
   expect(saved.settings.swaps).toEqual({ 'back-squat': 'goblet-squat' });
 });
+
+test('a split can be picked, and the days follow the ones it is laid out for', async ({ page }) => {
+  await open(page);
+  await makePlan(page);
+  await tab(page, 'Program');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const split = page.getByLabel('Split');
+  const days = page.getByLabel('Days per week');
+  await expect(split.locator('option')).toHaveText([
+    'Auto',
+    'Full body',
+    'Upper/lower',
+    'Push/pull/legs',
+    'Push/pull/legs + upper/lower',
+    'Arnold split',
+    'Body part split',
+    'PHUL',
+    'PHAT',
+  ]);
+  await split.selectOption({ label: 'Body part split' });
+  await expect(days).toHaveValue('5');
+  await expect(days.locator('option:not([disabled])')).toHaveText(['5']);
+  await expect(page.locator('.split-about')).toHaveText(/^One day each for chest, back/);
+  await split.selectOption({ label: 'Push/pull/legs' });
+  await expect(days).toHaveValue('5');
+  await expect(days.locator('option:not([disabled])')).toHaveText(['3', '4', '5', '6']);
+  await days.selectOption('4');
+  await page.getByRole('button', { name: 'Make my plan' }).click();
+  await expect(page.locator('.sess-head h3')).toHaveText(['Push A', 'Pull', 'Legs', 'Push B']);
+  await expect(page.locator('.setup-meta')).toHaveText('Build muscle · Push/pull/legs · 4 days · 60 min · 10 sets per muscle');
+  await expect(page.locator('.warn')).toContainText('Quads: trained 1x a week.');
+  expect((await stored(page)).settings.split).toBe('PushPullLegs');
+  // Editing again starts from the saved split.
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(split).toHaveValue('PushPullLegs');
+});
