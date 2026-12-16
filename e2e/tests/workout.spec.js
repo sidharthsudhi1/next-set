@@ -55,6 +55,35 @@ test('typing never loses focus or characters', async ({ page }) => {
   await expect.poll(async () => (await firstSets(page))[0].weight_kg).toBe(102.5);
 });
 
+test('tapping a pre-filled field selects it, so typing replaces the value', async ({ page }, info) => {
+  await startSession(page, 'Upper A');
+  await logSet(page, 0, { kg: 80, reps: 8 });
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await startSession(page, 'Upper A');
+  const kg = page.getByLabel('Weight in kg').first();
+  const reps = page.getByLabel('Reps', { exact: true }).first();
+  await expect(kg).toHaveValue('80');
+  await expect(reps).toHaveValue('9');
+  await kg.tap();
+  await page.keyboard.type('85');
+  await expect(kg).toHaveValue('85');
+  await reps.tap();
+  await page.keyboard.type('7');
+  await expect(reps).toHaveValue('7');
+  await expect.poll(async () => (await firstSets(page))[0]).toMatchObject({ weight_kg: 85, reps: 7 });
+  // On iPhone a second tap in the same field places the caret, to fix one
+  // digit. Android keeps a selection that is tapped, in any page.
+  if (info.project.name === 'iphone-webkit') {
+    await reps.tap();
+    expect(await reps.evaluate((el) => el.selectionStart === el.selectionEnd)).toBe(true);
+  }
+  // Moving between fields without a tap (the keyboard's next arrow) selects too.
+  await page.getByLabel('Weight in kg').nth(1).focus();
+  await page.keyboard.type('90');
+  await expect(page.getByLabel('Weight in kg').nth(1)).toHaveValue('90');
+});
+
 test('reps start at the target, and a set with the reps cleared cannot be ticked', async ({ page }) => {
   await startSession(page, 'Upper A');
   // First time on the lift: the bottom of the 6–10 range.

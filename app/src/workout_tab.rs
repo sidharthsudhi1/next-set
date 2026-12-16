@@ -1574,6 +1574,24 @@ fn SetRow(
     let menus = expect_context::<Menus>();
     let focus = expect_context::<Focus>();
     let reps_input = NodeRef::<Input>::new();
+    // Going into a field selects what is in it, so typing replaces the
+    // pre-filled weight or reps. The mouseup that ends the tap would put a
+    // caret back in place of the selection, so the first one is cancelled;
+    // a second tap places the caret, to fix one digit. Blur always comes
+    // before the next field's focus, so one flag serves the row.
+    let fresh = StoredValue::new(false);
+    let select_all =
+        move |ev: leptos::ev::Targeted<web_sys::FocusEvent, web_sys::HtmlInputElement>| {
+            ev.target().select();
+            fresh.set_value(true);
+        };
+    let keep_selection = move |ev: web_sys::MouseEvent| {
+        if fresh.get_value() {
+            ev.prevent_default();
+            fresh.set_value(false);
+        }
+    };
+    let settle = move |_| fresh.set_value(false);
     let initial = state
         .with_untracked(|d| get_set(d, ei, si).cloned())
         .unwrap_or_default();
@@ -1724,6 +1742,9 @@ fn SetRow(
                     inputmode="decimal"
                     placeholder=move || if done() { "–" } else { "kg" }
                     aria-label="Weight in kg"
+                    on:focus:target=select_all
+                    on:mouseup=keep_selection
+                    on:blur=settle
                     value=weight_text
                     on:input:target=move |ev| {
                         let kg = parse_num(&ev.target().value()).unwrap_or(0.0);
@@ -1735,6 +1756,9 @@ fn SetRow(
                     inputmode="numeric"
                     placeholder=rep_hint
                     aria-label="Reps"
+                    on:focus:target=select_all
+                    on:mouseup=keep_selection
+                    on:blur=settle
                     node_ref=reps_input
                     value=reps_text
                     on:input:target=move |ev| {
@@ -1747,6 +1771,9 @@ fn SetRow(
                     inputmode="numeric"
                     placeholder=move || if done() { "–".to_string() } else { rir_hint.clone() }
                     aria-label="Reps in reserve"
+                    on:focus:target=select_all
+                    on:mouseup=keep_selection
+                    on:blur=settle
                     value=rir_text
                     on:input:target=move |ev| {
                         let rir = parse_num(&ev.target().value()).map(|v| v.min(10.0) as u8);
