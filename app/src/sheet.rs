@@ -9,7 +9,14 @@ use leptos::{html::Dialog, prelude::*};
 use wasm_bindgen::JsValue;
 
 #[component]
-pub fn Sheet(open: RwSignal<bool>, title: &'static str, children: ChildrenFn) -> impl IntoView {
+pub fn Sheet(
+    open: RwSignal<bool>,
+    title: &'static str,
+    /// Extra classes on the dialog, such as "review" for a full-height sheet.
+    #[prop(optional)]
+    class: &'static str,
+    children: ChildrenFn,
+) -> impl IntoView {
     let dialog = NodeRef::<Dialog>::new();
     // True from opening until the closing slide ends.
     let shown = RwSignal::new(false);
@@ -36,7 +43,7 @@ pub fn Sheet(open: RwSignal<bool>, title: &'static str, children: ChildrenFn) ->
 
     view! {
         <dialog
-            class="sheet"
+            class=format!("sheet {class}")
             node_ref=dialog
             aria-labelledby=labelled_by
             // Escape: let the sheet slide out instead of vanishing.

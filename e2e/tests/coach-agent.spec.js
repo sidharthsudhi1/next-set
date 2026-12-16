@@ -8,12 +8,18 @@ test.use({ serviceWorkers: 'block' });
 
 const KNEE = 'Left knee sore on deep squats';
 const TWO_DAYS = 'I can only train twice this week.';
-const GOOD = 'Two full-body sessions still cover every muscle this week. Look at Before and After, and tap Apply if it suits you.';
+const GOOD = 'Two full-body sessions still cover every muscle this week. Tap Review to see it, and Apply if it suits you.';
 
 const progress = (page) => page.locator('.bubble.thinking');
 // Coach replies, not the progress label, which is a coach bubble too.
 const replies = (page) => page.locator('.bubble.coach:not(.thinking)');
 const card = (page) => page.locator('section.card.proposal').last();
+const sheet = (page) => page.locator('dialog.sheet.review');
+const applyChange = async (page) => {
+  await card(page).getByRole('button', { name: 'Review' }).click();
+  await sheet(page).getByRole('button', { name: 'Apply' }).click();
+  await expect(sheet(page)).toBeHidden();
+};
 const steps = (calls) => calls.agent.map((c) => c.body.step);
 const script = (...answers) => (n) => answers[n - 1];
 
@@ -63,7 +69,7 @@ test('a change: each step shows what the coach is doing, then the card, and Appl
   expect(calls).toHaveLength(0);
   expect(calls.memory).toHaveLength(0);
 
-  await card(page).getByRole('button', { name: 'Apply' }).click();
+  await applyChange(page);
   await expect(card(page).locator('.applied')).toHaveText('Applied. See Today.');
   const saved = await stored(page);
   expect(saved.week_plan.sessions.map((s) => s.name)).toEqual(['Full Body A', 'Full Body B']);
@@ -161,7 +167,7 @@ test('one Send makes exactly one turn, even after the reply and later updates', 
   await saveCode(page);
   await ask(page, TWO_DAYS);
   await expect(card(page).locator('h3')).toHaveText('Change this week');
-  await card(page).getByRole('button', { name: 'Apply' }).click();
+  await applyChange(page);
   await expect(card(page).locator('.applied')).toBeVisible();
   await tab(page, 'Today');
   await tab(page, 'Coach');
@@ -294,6 +300,12 @@ test('at 320 px a long label, the reply and the card fit without sideways scroll
   for (const n of [3, 4, 5]) await release(turn, n);
   await expect(card(page).locator('h3')).toHaveText('Change this week');
   expect(await overflow(), 'reply and card').toBeLessThanOrEqual(0);
+  await card(page).getByRole('button', { name: 'Review' }).click();
+  await sheet(page).getByText('Sessions after the change').click();
+  const panel = sheet(page).locator('.sheet-panel');
+  expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), 'review sheet').toBeLessThanOrEqual(0);
+  // Apply stays on screen without scrolling the sheet.
+  await expect(sheet(page).getByRole('button', { name: 'Apply' })).toBeInViewport();
 });
 
 test.describe('accessibility (Chromium)', () => {
