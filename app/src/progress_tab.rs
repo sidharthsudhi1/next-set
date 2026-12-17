@@ -480,7 +480,11 @@ fn Workouts(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> impl I
                     let ms = w.started_ms;
                     let date = fmt_date(ms);
                     let kg = volume_kg(w).round();
-                    let mut meta = format!("{date} · {} sets", sets_done(w));
+                    let mut meta = date.clone();
+                    if let Some(min) = w.minutes().filter(|&m| m > 0) {
+                        meta.push_str(&format!(" · {min} min"));
+                    }
+                    meta.push_str(&format!(" · {} sets", sets_done(w)));
                     if kg > 0.0 {
                         meta.push_str(&format!(" · {} kg", fmt_int(kg as i64)));
                     }

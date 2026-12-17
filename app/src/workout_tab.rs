@@ -6,7 +6,9 @@ use crate::coach::{Coach, Mode, configured};
 use crate::fx::{self, Confetti, fmt_int};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
-use crate::{RestTimer, Tab, WorkoutOpen, fmt_clock, local_week, now_ms, scroll_to_top};
+use crate::{
+    RestTimer, Tab, WorkoutOpen, fmt_clock, fmt_length, local_week, now_ms, scroll_to_top,
+};
 use engine::block::{DELOAD_ADVICE, deload_dose, deload_kg};
 use engine::catalog::{Exercise, alternatives, exercise, strains};
 use engine::cues::cues;
@@ -390,7 +392,7 @@ fn SessionPicker() -> impl IntoView {
                                 <div class="session-info">
                                     <h2>{s.name.clone()}</h2>
                                     <p class="muted">
-                                        {format!("{} min · {count} exercises · {sets} sets", s.minutes())}
+                                        {format!("{} · {count} exercises · {sets} sets", fmt_length(s))}
                                     </p>
                                 </div>
                                 <button on:click=start>"Start"</button>
@@ -439,7 +441,7 @@ fn SessionPicker() -> impl IntoView {
                             <div class="chips">
                                 <span class="chip">
                                     <Svg icon=Icon::Clock />
-                                    {format!("{} min", s.minutes())}
+                                    {fmt_length(s)}
                                 </span>
                                 <span class="chip">
                                     <Svg icon=Icon::Layers />
@@ -728,14 +730,14 @@ pub fn ActiveWorkout() -> impl IntoView {
     let finish = move |_| {
         let ended = now_ms();
         let before = state.with_untracked(|d| d.logs.len());
-        state.update(AppData::finish_workout);
+        state.update(|d| d.finish_workout(ended));
         timer.stop();
         let result = state.with_untracked(|d| {
             let (saved, history) = d.logs.split_last()?;
             (d.logs.len() > before).then(|| Summary {
                 session_name: saved.session_name.clone(),
                 number: d.logs.len(),
-                minutes: ((ended - saved.started_ms) / 60_000).max(0),
+                minutes: saved.minutes().unwrap_or(0),
                 sets: sets_done(saved),
                 volume_kg: volume_kg(saved),
                 best: personal_records(history, saved)

@@ -457,6 +457,7 @@ mod tests {
             deload: false,
             edited_ms: 0,
             warmed_up: false,
+            ended_ms: 0,
         }
     }
 

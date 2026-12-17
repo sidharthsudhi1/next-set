@@ -85,7 +85,7 @@ pub fn train(d: &mut AppData, at_ms: i64) {
             s.done = true;
         }
     }
-    d.finish_workout();
+    d.finish_workout(at_ms + 3_600_000);
 }
 
 /// Default settings (build muscle, 4 days, 60 minutes, full gym), in week 4

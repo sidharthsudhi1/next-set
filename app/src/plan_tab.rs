@@ -4,7 +4,7 @@
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
 use crate::workout_tab::gear;
-use crate::{local_week, now_ms};
+use crate::{fmt_length, local_week, now_ms};
 use engine::block::{BLOCK_WEEKS, DELOAD_ADVICE};
 use engine::catalog::{CATALOG, Equipment, Joint, Muscle, alternatives, exercise, strains};
 use engine::data::AppData;
@@ -564,7 +564,7 @@ fn PlanView(
                         <h3>{s.name.clone()}</h3>
                         <span class="chip">
                             <Svg icon=Icon::Clock />
-                            {format!("about {} min", s.minutes())}
+                            {format!("about {}", fmt_length(s))}
                         </span>
                     </div>
                     <p class="muted sess-meta">{format!("{} exercises · {sets} sets", s.exercises.len())}</p>

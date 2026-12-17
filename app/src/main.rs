@@ -127,6 +127,16 @@ impl RestTimer {
     }
 }
 
+/// "52 min + 8 min warm-up": the session length setting covers the lifting,
+/// and the timer runs from Start, warm-up included.
+pub fn fmt_length(session: &engine::program::Session) -> String {
+    format!(
+        "{} min + {} min warm-up",
+        session.minutes(),
+        session.warm_up_minutes()
+    )
+}
+
 /// "1:05".
 pub fn fmt_clock(seconds: i64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)

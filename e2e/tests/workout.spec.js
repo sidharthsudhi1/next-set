@@ -24,6 +24,16 @@ test('logs a session and moves to the next one', async ({ page }) => {
   await expect(page.locator('section.next h2')).toContainText('Lower A');
 });
 
+test('session lengths show the warm-up apart from the lifting', async ({ page }) => {
+  // Upper days warm up with 5 min of cardio and three 1-min moves.
+  const length = /^\d+ min \+ 8 min warm-up$/;
+  await tab(page, 'Today');
+  await expect(page.locator('section.next .chip').first()).toHaveText(length);
+  await expect(page.locator('section.session-row .muted').first()).toHaveText(/^\d+ min \+ \d+ min warm-up · \d+ exercises · \d+ sets$/);
+  await tab(page, 'Program');
+  await expect(page.locator('.sess-head .chip').first()).toHaveText(/^about \d+ min \+ 8 min warm-up$/);
+});
+
 test('inputs take comma decimals and ignore junk', async ({ page }) => {
   await startSession(page, 'Upper A');
   const kg = page.getByLabel('Weight in kg').first();
