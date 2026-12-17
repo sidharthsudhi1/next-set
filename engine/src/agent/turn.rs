@@ -542,7 +542,7 @@ mod tests {
     const TWO_DAYS: &str = "I can only train two more days this week, Thursday and Saturday.";
     /// The phone's reply to `TWO_DAYS` (scenario 3): the app picks the sessions.
     const PROMISE: &str = "Two days works. Keep Lower A and Upper B for Thursday and Saturday, and skip Lower B this week.";
-    const GOOD: &str = "You can fit this week's work into two sessions. The change below turns the three sessions you have left into two that cover what the week still lacks. Have a look at Before and After, and tap Apply if it suits you.";
+    const GOOD: &str = "You can fit this week's work into two sessions. The change below turns the three sessions you have left into two that cover what the week still lacks. Tap Review to see it, and Apply if it suits you.";
 
     fn route(intent: &str) -> Value {
         json!({ "intent": intent, "fallback": false, "usage": {} })
@@ -916,7 +916,7 @@ mod tests {
         let o = run.done();
         assert_eq!(
             o.reply,
-            "For the rest of this week: 2 sessions instead of 3. Your usual plan comes back next week. Have a look at Before and After, and tap Apply if it suits you."
+            "For the rest of this week: 2 sessions instead of 3. Your usual plan comes back next week. Tap Review to see it, and Apply if it suits you."
         );
         assert!(o.change.is_some());
         assert_eq!(

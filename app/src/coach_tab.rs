@@ -3,12 +3,14 @@
 
 use crate::coach::{Coach, Mode, configured};
 use crate::icons::{Icon, Svg};
+use crate::sheet::Sheet;
 use crate::{Tab, local_week, now_ms, scroll_to_top, this_week};
 use engine::catalog::{Muscle, exercise};
 use engine::change::{Change, Preview, proposed, visible};
 use engine::data::AppData;
-use engine::memory::Speaker;
+use engine::memory::{Decision, Speaker};
 use engine::program::Session;
+use engine::review::diff;
 use engine::volume::{fmt_sets, plan_frequency};
 
 /// Messages shown; older ones stay in the archive and the backup.
@@ -71,63 +73,305 @@ fn session_list(sessions: &[Session]) -> AnyView {
     view! { <ul class="proposal-sessions">{items}</ul> }.into_any()
 }
 
-/// Before and After, the weekly sets that change, and Apply.
-fn proposal_body(
-    p: Preview,
-    show_after: RwSignal<bool>,
-    apply: impl Fn() + Copy + 'static,
-) -> impl IntoView {
-    // A warning only where a muscle drops below twice a week.
-    let (freq_before, freq_after) = (plan_frequency(&p.before), plan_frequency(&p.after));
-    let sets = (!p.sets.is_empty()).then(|| {
-        let items = p
-            .sets
-            .iter()
-            .map(|c| {
-                let (before, after) = (fmt_sets(c.before), fmt_sets(c.after));
-                let times = |f: &BTreeMap<Muscle, u8>| f.get(&c.muscle).copied().unwrap_or(0);
-                let thin = times(&freq_after) < 2 && times(&freq_before) >= 2;
-                view! {
-                    <li class:down={c.after < c.before} class:thin=thin>
-                        <span>
-                            {c.muscle.name()}
-                            {thin.then(|| view! { <small>" · once a week"</small> })}
-                        </span>
-                        <span class="nums" aria-hidden="true">{format!("{before} → {after}")}</span>
-                        <span class="sr-only">{format!(": {after} sets a week, was {before}")}</span>
-                    </li>
-                }
-            })
-            .collect_view();
-        view! {
-            <p class="muted sets-head">"Weekly hard sets that change"</p>
-            <ul class="sets-change">{items}</ul>
-        }
-    });
-    let (before, after) = (p.before, p.after);
-    view! {
-        <div class="seg" role="group" aria-label="Sessions">
-            <button aria-pressed=move || (!show_after.get()).to_string() on:click=move |_| show_after.set(false)>
-                "Before"
-            </button>
-            <button aria-pressed=move || show_after.get().to_string() on:click=move |_| show_after.set(true)>
-                "After"
-            </button>
-        </div>
-        {move || if show_after.get() { session_list(&after) } else { session_list(&before) }}
-        {sets}
-        <button class="primary wide" on:click=move |_| apply()>
-            "Apply"
-        </button>
+/// The proposal open in the review sheet.
+#[derive(Clone)]
+struct Picked {
+    id: String,
+    at_ms: i64,
+    change: Change,
+}
+
+/// The one review sheet, shared by every proposal card.
+#[derive(Clone, Copy)]
+struct Review {
+    open: RwSignal<bool>,
+    picked: RwSignal<Option<Picked>>,
+}
+
+/// Where a change shows once it is made.
+fn place(change: &Change) -> (&'static str, Tab) {
+    match change {
+        Change::Plan(_) | Change::Swap { .. } => ("Program", Tab::Program),
+        _ => ("Today", Tab::Today),
     }
 }
 
-/// A change the coach proposed, worked out against the data as it is now.
-/// Nothing changes until Apply.
+/// A change proposed for an earlier week has lapsed.
+fn stale(change: &Change, at_ms: i64) -> bool {
+    change.this_week_only() && local_week(at_ms) != local_week(now_ms())
+}
+
+/// Why a proposal can't be reviewed, if it can't.
+fn blocked(change: &Change, at_ms: i64, p: &Preview) -> Option<&'static str> {
+    if stale(change, at_ms) {
+        Some("This was for an earlier week.")
+    } else if !p.changes {
+        Some("Your plan already matches this.")
+    } else {
+        None
+    }
+}
+
+/// "a → b" in the numerals, read out as words.
+fn nums(before: String, after: String, said: String) -> impl IntoView {
+    view! {
+        <span class="nums" aria-hidden="true">{format!("{before} → {after}")}</span>
+        <span class="sr-only">{said}</span>
+    }
+}
+
+/// "In:" or "Out:" and the names; a long list opens in place.
+fn names_line(label: &'static str, names: Vec<String>, out: bool) -> AnyView {
+    const SHOWN: usize = 4;
+    let text = |list: &[String]| list.join(", ");
+    let words = move |list: String| {
+        if out {
+            view! { <s>{list}</s> }.into_any()
+        } else {
+            view! { <span>{list}</span> }.into_any()
+        }
+    };
+    if names.len() <= SHOWN {
+        return view! {
+            <p class="names">
+                <span class="lab">{format!("{label}: ")}</span>
+                {words(text(&names))}
+            </p>
+        }
+        .into_any();
+    }
+    let more = names.len() - SHOWN;
+    view! {
+        <details class="names">
+            <summary>
+                <span class="lab">{format!("{label}: ")}</span>
+                {words(format!("{}, and {more} more", text(&names[..SHOWN])))}
+            </summary>
+            <p>{words(text(&names))}</p>
+        </details>
+    }
+    .into_any()
+}
+
+/// What differs, the once-a-week warning, the sets per muscle and the
+/// sessions after the change.
+fn review_details(change: &Change, p: &Preview) -> impl IntoView + use<> {
+    let span = if change.this_week_only() {
+        "left"
+    } else {
+        "a week"
+    };
+    let d = diff(&p.before, &p.after);
+    let ex_name = |id: &String| exercise(id).map_or_else(|| id.clone(), |e| e.name.to_string());
+    let mut items: Vec<AnyView> = Vec::new();
+    if d.sessions_before != d.sessions_after
+        || !d.sessions_in.is_empty()
+        || !d.sessions_out.is_empty()
+    {
+        let count = (d.sessions_before != d.sessions_after).then(|| {
+            nums(
+                d.sessions_before.to_string(),
+                d.sessions_after.to_string(),
+                format!(": {} instead of {}", d.sessions_after, d.sessions_before),
+            )
+        });
+        items.push(
+            view! {
+                <li>
+                    <div class="row-head">
+                        <b>{format!("Sessions {span}")}</b>
+                        {count}
+                    </div>
+                    {(!d.sessions_out.is_empty()).then(|| names_line("Out", d.sessions_out.clone(), true))}
+                    {(!d.sessions_in.is_empty()).then(|| names_line("In", d.sessions_in.clone(), false))}
+                </li>
+            }
+            .into_any(),
+        );
+    }
+    if !d.exercises_in.is_empty() || !d.exercises_out.is_empty() {
+        let (ins, outs): (Vec<String>, Vec<String>) = (
+            d.exercises_in.iter().map(ex_name).collect(),
+            d.exercises_out.iter().map(ex_name).collect(),
+        );
+        let counts = format!("{} in · {} out", ins.len(), outs.len());
+        items.push(
+            view! {
+                <li>
+                    <div class="row-head">
+                        <b>"Exercises"</b>
+                        <span class="muted">{counts}</span>
+                    </div>
+                    {(!outs.is_empty()).then(|| names_line("Out", outs, true))}
+                    {(!ins.is_empty()).then(|| names_line("In", ins, false))}
+                </li>
+            }
+            .into_any(),
+        );
+    }
+    if d.sets_before != d.sets_after {
+        items.push(
+            view! {
+                <li>
+                    <div class="row-head">
+                        <b>{format!("Hard sets {span}")}</b>
+                        {nums(
+                            d.sets_before.to_string(),
+                            d.sets_after.to_string(),
+                            format!(": {} instead of {}", d.sets_after, d.sets_before),
+                        )}
+                    </div>
+                </li>
+            }
+            .into_any(),
+        );
+    }
+    if items.is_empty() {
+        items.push(view! { <li>"The sessions stay the same."</li> }.into_any());
+    }
+
+    // A warning only where a muscle drops below twice a week.
+    let (freq_before, freq_after) = (plan_frequency(&p.before), plan_frequency(&p.after));
+    let times = |f: &BTreeMap<Muscle, u8>, m: Muscle| f.get(&m).copied().unwrap_or(0);
+    let thin: Vec<&str> = p
+        .sets
+        .iter()
+        .filter(|c| times(&freq_after, c.muscle) < 2 && times(&freq_before, c.muscle) >= 2)
+        .map(|c| c.muscle.name())
+        .collect();
+    let warning = (!thin.is_empty()).then(|| {
+        let who = match thin.as_slice() {
+            [one] => format!("{one} drops"),
+            [rest @ .., last] => format!("{} and {last} drop", rest.join(", ")),
+            [] => String::new(),
+        };
+        view! { <p class="warn">{format!("{who} to once a week.")}</p> }
+    });
+
+    // Bars run from 0 to 20 sets, as on the Program tab.
+    let scale = 20.0;
+    let sets = (!p.sets.is_empty()).then(|| {
+        let rows = p
+            .sets
+            .iter()
+            .map(|c| {
+                let f = times(&freq_after, c.muscle);
+                let once = f < 2 && times(&freq_before, c.muscle) >= 2;
+                let (before, after) = (fmt_sets(c.before), fmt_sets(c.after));
+                view! {
+                    <tr>
+                        <td>{c.muscle.name()}</td>
+                        <td>
+                            <span class="vcell">
+                                {nums(before.clone(), after.clone(), format!(": {after} sets, was {before}"))}
+                                <span class="mini" aria-hidden="true">
+                                    <i
+                                        class:met={c.after >= c.target}
+                                        style:width=format!("{:.0}%", (c.after / scale * 100.0).min(100.0))
+                                    ></i>
+                                    <b style:left=format!("{:.0}%", (c.target / scale * 100.0).min(100.0))></b>
+                                </span>
+                            </span>
+                        </td>
+                        <td class:thin=once>{format!("{f}x")}</td>
+                    </tr>
+                }
+            })
+            .collect_view();
+        let title = if change.this_week_only() {
+            "This week's sets per muscle"
+        } else {
+            "Weekly sets per muscle"
+        };
+        view! {
+            <h4>{title}</h4>
+            <table class="vol">
+                <thead>
+                    <tr>
+                        <th>"Muscle"</th>
+                        <th>"Sets"</th>
+                        <th>"Sessions"</th>
+                    </tr>
+                </thead>
+                <tbody>{rows}</tbody>
+            </table>
+            <p class="muted fine">"The tick marks the target."</p>
+        }
+    });
+
+    view! {
+        <h4>"What's different"</h4>
+        <ul class="diff">{items}</ul>
+        {warning}
+        {sets}
+        <details class="after">
+            <summary>"Sessions after the change"</summary>
+            {session_list(&p.after)}
+        </details>
+    }
+}
+
+/// The review sheet's contents: the change in full, then Dismiss and Apply.
+#[component]
+fn ReviewBody() -> impl IntoView {
+    let state = expect_context::<RwSignal<AppData>>();
+    let review = expect_context::<Review>();
+    move || {
+        let Some(Picked { id, at_ms, change }) = review.picked.get() else {
+            return ().into_any();
+        };
+        // Read once: the sheet closes on Apply, before the preview could change.
+        let preview = state.with_untracked(|d| d.preview(&change, this_week()));
+        let title = change.title();
+        let p = match preview {
+            Err(reason) => {
+                return view! {
+                    <h3 class="review-title">{title}</h3>
+                    <p class="muted">{format!("This change can't be made now: {reason}.")}</p>
+                }
+                .into_any();
+            }
+            Ok(p) => p,
+        };
+        if let Some(text) = blocked(&change, at_ms, &p) {
+            return view! {
+                <h3 class="review-title">{title}</h3>
+                <p class="muted">{text}</p>
+            }
+            .into_any();
+        }
+        let details = review_details(&change, &p);
+        let (apply_id, dismiss_id) = (id.clone(), id);
+        let apply = move |_| {
+            state.update(|d| {
+                let _ = d.apply_proposal(&apply_id, &change, this_week());
+            });
+            review.open.set(false);
+        };
+        let dismiss = move |_| {
+            state.update(|d| d.coach.mark_dismissed(&dismiss_id));
+            review.open.set(false);
+        };
+        view! {
+            <h3 class="review-title">{title}</h3>
+            <p class="review-summary">{p.summary.clone()}</p>
+            {details}
+            <div class="review-foot">
+                <button on:click=dismiss>"Dismiss"</button>
+                <button class="primary" on:click=apply>"Apply"</button>
+            </div>
+        }
+        .into_any()
+    }
+}
+
+/// A change the coach proposed, in the chat: its title, summary and state.
+/// The details and Apply are in the review sheet.
 #[component]
 fn ProposalCard(id: String, at_ms: i64, change: Result<Change, String>) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
     let tab = expect_context::<RwSignal<Tab>>();
+    let review = expect_context::<Review>();
     let change = match change {
         Ok(c) => c,
         Err(reason) => {
@@ -139,86 +383,94 @@ fn ProposalCard(id: String, at_ms: i64, change: Result<Change, String>) -> impl 
             .into_any();
         }
     };
-    let show_after = RwSignal::new(true);
-    // Where the change shows once it is made.
-    let (place, target) = match change {
-        Change::Plan(_) | Change::Swap { .. } => ("Program", Tab::Program),
-        _ => ("Today", Tab::Today),
-    };
-    let stale = change.this_week_only() && local_week(at_ms) != local_week(now_ms());
-    let applied = {
+    let (label, target) = place(&change);
+    let decision = {
         let id = id.clone();
-        Memo::new(move |_| state.with(|d| d.coach.is_applied(&id)))
+        Memo::new(move |_| state.with(|d| d.coach.decision(&id)))
+    };
+    let can_undo = {
+        let id = id.clone();
+        Memo::new(move |_| state.with(|d| d.can_undo(&id)))
     };
     let preview = {
         let change = change.clone();
         Memo::new(move |_| state.with(|d| d.preview(&change, this_week())))
     };
-    let apply = {
-        let (id, change) = (id.clone(), change.clone());
-        move || {
-            state.update(|d| {
-                if d.apply_change(&change, this_week()).is_ok() {
-                    d.coach.mark_applied(&id);
-                }
-            })
-        }
-    };
-    let apply = StoredValue::new(apply);
     let title = change.title();
-    view! {
-        <section class="card proposal">
-            {move || {
-                // Once applied, the change may no longer preview (a swapped-out
-                // exercise has left the plan), so say so first.
-                if applied.get() {
-                    return view! {
-                        <h3>{title}</h3>
-                        {preview.get().ok().map(|p| view! { <p>{p.summary}</p> })}
-                        <p class="applied" role="status">
-                            {format!("Applied. See {place}.")}
-                        </p>
-                        <button class="wide" on:click=move |_| {
+    let body = move || {
+        let (id, change) = (id.clone(), change.clone());
+        // The summary compares with the plan as it is now, so once the change
+        // is made it would describe only what is left of it.
+        let summary =
+            matches!(decision.get(), Decision::Waiting | Decision::Dismissed).then(|| {
+                preview
+                    .get()
+                    .ok()
+                    .map(|p| view! { <p class="summary">{p.summary}</p> })
+            });
+        let state_view = match decision.get() {
+            Decision::Applied => {
+                let undo = can_undo.get().then(|| {
+                    let id = id.clone();
+                    view! {
+                        <button on:click=move |_| state.update(|d| {
+                            let _ = d.undo_proposal(&id);
+                        })>"Undo"</button>
+                    }
+                });
+                view! {
+                    <p class="applied" role="status">{format!("Applied. See {label}.")}</p>
+                    <div class="row">
+                        <button on:click=move |_| {
                             tab.set(target);
                             scroll_to_top();
-                        }>{format!("Open {place}")}</button>
-                    }
-                        .into_any();
+                        }>{format!("Open {label}")}</button>
+                        {undo}
+                    </div>
                 }
-                match preview.get() {
-                    Err(reason) => {
-                        view! {
-                            <p class="muted">
-                                {format!("The coach suggested a change that can't be made now: {reason}.")}
-                            </p>
-                        }
-                            .into_any()
-                    }
-                    Ok(p) => {
-                        let status = if stale {
-                            Some("This was for an earlier week.")
-                        } else if !p.changes {
-                            Some("Your plan already matches this.")
-                        } else {
-                            None
-                        };
-                        let summary = p.summary.clone();
-                        let body = match status {
-                            Some(text) => view! { <p class="muted">{text}</p> }.into_any(),
-                            None => {
-                                proposal_body(p, show_after, move || apply.with_value(|f| f()))
-                                    .into_any()
-                            }
+                .into_any()
+            }
+            Decision::Undone => view! {
+                <p class="status" role="status">"Undone. Your plan is back as it was."</p>
+            }
+            .into_any(),
+            waiting => match preview.get() {
+                Err(reason) => view! {
+                    <p class="muted">{format!("The coach suggested a change that can't be made now: {reason}.")}</p>
+                }
+                .into_any(),
+                Ok(p) => match blocked(&change, at_ms, &p) {
+                    Some(text) => view! { <p class="muted">{text}</p> }.into_any(),
+                    None => {
+                        let open = move |_| {
+                            review.picked.set(Some(Picked {
+                                id: id.clone(),
+                                at_ms,
+                                change: change.clone(),
+                            }));
+                            review.open.set(true);
                         };
                         view! {
-                            <h3>{title}</h3>
-                            <p>{summary}</p>
-                            {body}
+                            {(waiting == Decision::Dismissed)
+                                .then(|| view! { <p class="status">"Dismissed."</p> })}
+                            <div class="row">
+                                <button class="primary" on:click=open>"Review"</button>
+                            </div>
                         }
-                            .into_any()
+                        .into_any()
                     }
-                }
-            }}
+                },
+            },
+        };
+        view! {
+            {summary}
+            {state_view}
+        }
+    };
+    view! {
+        <section class="card proposal">
+            <h3>{title}</h3>
+            {body}
         </section>
     }
     .into_any()
@@ -275,6 +527,11 @@ pub fn CoachTab() -> impl IntoView {
         .into_any();
     }
 
+    let review = Review {
+        open: RwSignal::new(false),
+        picked: RwSignal::new(None),
+    };
+    provide_context(review);
     let question = RwSignal::new(String::new());
     let field = NodeRef::<Textarea>::new();
     let has_logs = Memo::new(move |_| state.with(|d| !d.logs.is_empty()));
@@ -419,6 +676,9 @@ pub fn CoachTab() -> impl IntoView {
                     "Forget access code"
                 </button>
             </div>
+            <Sheet open=review.open title="Review change" class="review">
+                <ReviewBody />
+            </Sheet>
         </Show>
     }
     .into_any()

@@ -19,7 +19,7 @@ pub const SAFETY: &str = "Please stop training and get checked by a doctor or ot
 pub const NOTHING_LEFT: &str =
     "I couldn't set that up. Try saying it another way, or change it on the Program screen.";
 /// Follows the proposal's summary when a draft about it can't be kept.
-const LOOK: &str = "Have a look at Before and After, and tap Apply if it suits you.";
+const LOOK: &str = "Tap Review to see it, and Apply if it suits you.";
 
 /// Session names the app makes. A reply may name only those the athlete
 /// will see.
@@ -1148,7 +1148,7 @@ mod tests {
         let f = facts(TWO_DAYS, &t.card, &t.sessions, Some(&t.summary));
         assert_eq!(
             fallback(PHONE_PROMISE, &f),
-            "For the rest of this week: 2 sessions instead of 3. Your usual plan comes back next week. Have a look at Before and After, and tap Apply if it suits you."
+            "For the rest of this week: 2 sessions instead of 3. Your usual plan comes back next week. Tap Review to see it, and Apply if it suits you."
         );
     }
 

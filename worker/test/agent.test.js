@@ -115,7 +115,11 @@ test('every specialist shares the style, safety and note rules', () => {
 test('each intent has its specialist, and changes go through propose_change', () => {
   assert.deepEqual(Object.keys(SPECIALISTS).sort(), Object.keys(TOOLS_BY_INTENT).sort());
   assert.match(SPECIALISTS.change, /call propose_change first/);
-  assert.match(SPECIALISTS.change, /Describe only what it returned/);
+  // The card is compact now, so the reply says what the change does and why; the review sheet shows the rest.
+  assert.match(SPECIALISTS.change, /say in a sentence what it changes and why it suits the athlete, using only what it returned/);
+  assert.match(SPECIALISTS.change, /tap Review to see it, and Apply if it suits them/);
+  assert.doesNotMatch(SPECIALISTS.change, /Before and After/);
+  assert.match(SPECIALISTS.checkin, /say in a sentence what it changes and why, using only what it returned/);
   assert.match(SPECIALISTS.change, /put the number of sessions the athlete can still do this week in days/);
   assert.match(SPECIALISTS.change, /never say which planned sessions stay or go/);
   // "One extra session, five in total" with one done is days 4; the model sent 5 (changes 3 to 6), so the engine does the sum.

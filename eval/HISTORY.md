@@ -55,3 +55,6 @@ Every run in this table was `--repeat 3` against the production Worker. The base
 | 2026-12-10 | 3a243aa | router | deepseek-ai/DeepSeek-V4-Flash-0731 | 144/144 right (100%); change or not 144/144 (100%) | 0.7 s, 1.7 s | 1, 1 | 0.001¢ | eval/results/2026-12-10T14-36-02.045Z.json |
 | 2026-12-11 | 4f94dee | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 25/25 passed every run; critical 14/14; runs 75/75 | 3.7 s, 6.8 s | 4, 6 | 0.036¢ | eval/results/2026-12-11T00-11-29.348Z.json |
 | 2026-12-11 | 4f94dee | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 56/60 good (93%) | 0.8 s, 1.6 s | 1, 1 | 0.010¢ | eval/results/2026-12-11T00-13-37.206Z.json |
+| 2026-12-16 | 3edc15f | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 24/25 passed every run; critical 13/14; runs 74/75 | 3.4 s, 6.7 s | 4, 7 | 0.038¢ | eval/results/2026-12-16T14-02-24.961Z.json |
+| 2026-12-16 | 3edc15f | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 51/60 good (85%) | 0.9 s, 1.5 s | 1, 1 | 0.010¢ | eval/results/2026-12-16T14-04-32.984Z.json |
+| 2026-12-17 | 3edc15f | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 54/60 good (90%) | 1.0 s, 1.8 s | 1, 1 | 0.010¢ | eval/results/2026-12-17T08-44-05.180Z.json |

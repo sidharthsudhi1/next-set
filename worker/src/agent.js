@@ -139,8 +139,8 @@ export const SPECIALISTS = {
   ].join('\n'),
   change: [
     "Task: the athlete's week can't go as planned, or they want to change their training.",
-    '- To suggest a change, call propose_change first. Describe only what it returned, in a sentence or two, ' +
-      'then tell the athlete to look at Before and After and tap Apply if it suits them. Nothing changes until they do.',
+    '- To suggest a change, call propose_change first. Then say in a sentence what it changes and why it suits the athlete, ' +
+      'using only what it returned, and tell them to tap Review to see it, and Apply if it suits them. Nothing changes until they do.',
     '- If propose_change returns an error, fix the arguments and try again, or explain what the app cannot do.',
     '- For a week change, put the number of sessions the athlete can still do this week in days. The app then builds that many new sessions ' +
       "covering what this week lacks, so never say which planned sessions stay or go. The app plans sessions, not weekdays, so don't promise days.",
@@ -162,7 +162,7 @@ export const SPECIALISTS = {
       'Name muscles below or above target.',
     '- First read the notes. If one names pain or an injury, call propose_change before you write, for a lasting change that spares it ' +
       '(a swap of the exercise that hurts, or a plan change with spare), and say they can skip it if it is better now.',
-    '- Otherwise, if one change to the plan would help most, try it with propose_change and describe only what it returned. At most one change.',
+    '- Otherwise, if one change to the plan would help most, try it with propose_change and say in a sentence what it changes and why, using only what it returned. At most one change.',
   ].join('\n'),
   chat: [
     'Task: a friendly reply to thanks, greetings or off-topic messages, in at most 40 words. Steer off-topic messages back to training.',
@@ -216,7 +216,7 @@ export const CHECKER = [
   '',
   'Example 4',
   'Athlete: I only have 45 minutes a session this week.',
-  "Draft: I've proposed a change: the app rebuilt your sessions to fit 45 minutes. Look at the Before and After and tap Apply if it suits you; nothing changes until you do.",
+  "Draft: I've proposed a change: the app rebuilt your sessions to fit 45 minutes. Tap Review to see it, and Apply if it suits you; nothing changes until you do.",
   'Evidence: The card the athlete sees: Proposed. For the rest of this week: 45-minute sessions. Your usual plan comes back next week.',
   'Answer: {"verdict": "pass", "problems": []}',
 ].join('\n');

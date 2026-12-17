@@ -7,9 +7,10 @@
 use crate::block::{BLOCK_WEEKS, DELOAD_ADVICE, deload_dose};
 use crate::catalog::{Equipment, Exercise, Joint, Muscle, alternatives, exercise};
 use crate::data::{AppData, Week, WeekPlan};
+use crate::memory::Decision;
 use crate::program::{Goal, Plan, Session, Settings, generate, rest_of_week};
 use crate::volume::{Volume, fmt_sets, logged_volume, plan_volume, sets};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 const OPEN: &str = "<change>";
 const CLOSE: &str = "</change>";
@@ -809,6 +810,89 @@ impl AppData {
     }
 }
 
+/// What Undo puts back: the fields `apply_change` may change, as they were
+/// before Apply, and a fingerprint of the state just after it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Undo {
+    /// The coach message that proposed the change.
+    pub id: String,
+    pub settings: Settings,
+    pub plan: Option<Plan>,
+    pub next_session: usize,
+    pub week_plan: Option<WeekPlan>,
+    pub after: u64,
+}
+
+impl AppData {
+    /// Applies the change proposed in message `id` and keeps what Undo needs.
+    /// A change is applied once; a dismissed one can still be.
+    pub fn apply_proposal(&mut self, id: &str, change: &Change, week: Week) -> Result<(), String> {
+        if matches!(
+            self.coach.decision(id),
+            Decision::Applied | Decision::Undone
+        ) {
+            return Err("it was already applied".into());
+        }
+        let before = Undo {
+            id: id.to_string(),
+            settings: self.settings.clone(),
+            plan: self.plan.clone(),
+            next_session: self.next_session,
+            week_plan: self.week_plan.clone(),
+            after: 0,
+        };
+        self.apply_change(change, week)?;
+        self.coach.mark_applied(id);
+        self.undo = Some(Undo {
+            after: self.fingerprint(),
+            ..before
+        });
+        Ok(())
+    }
+
+    /// Undo stays possible until anything else changes: the settings, the
+    /// plan, the rotation, the week's sessions or the workout in progress.
+    pub fn can_undo(&self, id: &str) -> bool {
+        self.coach.decision(id) == Decision::Applied
+            && self
+                .undo
+                .as_ref()
+                .is_some_and(|u| u.id == id && u.after == self.fingerprint())
+    }
+
+    /// Puts back the plan as it was before Apply. Undone is final.
+    pub fn undo_proposal(&mut self, id: &str) -> Result<(), String> {
+        if !self.can_undo(id) {
+            return Err("it can no longer be undone".into());
+        }
+        if let Some(u) = self.undo.take() {
+            self.settings = u.settings;
+            self.plan = u.plan;
+            self.next_session = u.next_session;
+            self.week_plan = u.week_plan;
+        }
+        self.coach.mark_undone(id);
+        Ok(())
+    }
+
+    /// FNV-1a over the state Undo watches; the same in every build, unlike
+    /// the standard hasher. A backup time is left out, so a backup doesn't
+    /// end Undo.
+    fn fingerprint(&self) -> u64 {
+        let json = serde_json::to_string(&(
+            &self.settings,
+            &self.plan,
+            self.next_session,
+            &self.active,
+            &self.week_plan,
+        ))
+        .expect("app data always serialises");
+        json.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1276,6 +1360,99 @@ mod tests {
         ];
         for (c, words) in cases {
             assert_eq!(c.describe(), words);
+        }
+    }
+
+    /// The fields Apply may change.
+    fn applied_state(d: &AppData) -> (Settings, Option<Plan>, usize, Option<WeekPlan>) {
+        (
+            d.settings.clone(),
+            d.plan.clone(),
+            d.next_session,
+            d.week_plan.clone(),
+        )
+    }
+
+    #[test]
+    fn undo_puts_back_what_apply_changed() {
+        let hotel = parse(r#"{"change":"week","days":2,"equipment":["Dumbbells","Bench"]}"#);
+        let plan = parse(r#"{"change":"plan","days":3,"minutes":75}"#);
+        let swap = parse(r#"{"change":"swap","from":"Back Squat","to":"Leg Press"}"#);
+        for change in [
+            hotel.unwrap(),
+            plan.unwrap(),
+            swap.unwrap(),
+            Change::Deload,
+            Change::NewBlock,
+        ] {
+            let mut d = data();
+            d.next_session = 1;
+            let before = applied_state(&d);
+            assert!(!d.can_undo("m"));
+            d.apply_proposal("m", &change, WEEK).unwrap();
+            assert_ne!(applied_state(&d), before, "{change:?} changed nothing");
+            assert!(d.can_undo("m"), "{change:?}");
+            d.undo_proposal("m").unwrap();
+            assert_eq!(applied_state(&d), before, "{change:?}");
+            assert_eq!(d.coach.decision("m"), crate::memory::Decision::Undone);
+            assert!(!d.can_undo("m"));
+            assert!(d.undo_proposal("m").is_err());
+            // Undone is final: ask the coach again instead.
+            assert!(d.apply_proposal("m", &change, WEEK).is_err());
+        }
+    }
+
+    #[test]
+    fn undo_ends_once_anything_else_changes() {
+        let days = |n: u8| {
+            Change::Week(Tweak {
+                days: Some(n),
+                ..Tweak::default()
+            })
+        };
+        let applied = || {
+            let mut d = data();
+            d.apply_proposal("m", &days(2), WEEK).unwrap();
+            d
+        };
+        let mut d = applied();
+        d.settings.weekly_sets += 1;
+        assert!(!d.can_undo("m"), "a settings edit");
+        let mut d = applied();
+        d.start_workout(0, WEEK.start_ms + DAY, WEEK.number, None);
+        assert!(!d.can_undo("m"), "a workout started");
+        let mut d = applied();
+        train(&mut d, WEEK.start_ms + DAY);
+        assert!(!d.can_undo("m"), "a workout logged");
+        // A backup is not a change to the plan.
+        let mut d = applied();
+        d.last_backup_ms = Some(WEEK.start_ms);
+        assert!(d.can_undo("m"));
+        // Only the newest Apply can be undone.
+        d.apply_proposal("n", &days(3), WEEK).unwrap();
+        assert!(!d.can_undo("m") && d.can_undo("n"));
+        // Undo survives a reload.
+        let json = serde_json::to_string(&d).unwrap();
+        let back: AppData = serde_json::from_str(&json).unwrap();
+        assert!(back.can_undo("n"));
+    }
+
+    #[test]
+    fn a_change_is_applied_once_and_a_dismissed_one_still_can_be() {
+        let mut d = data();
+        let change = Change::Deload;
+        d.coach.mark_dismissed("m");
+        d.apply_proposal("m", &change, WEEK).unwrap();
+        assert_eq!(d.coach.decision("m"), crate::memory::Decision::Applied);
+        assert!(d.apply_proposal("m", &change, WEEK).is_err());
+        // A change that can't be made leaves no Undo behind.
+        let mut d = data();
+        let gone = Change::Swap {
+            from: "leg-press",
+            to: Some("back-squat"),
+        };
+        if d.apply_proposal("x", &gone, WEEK).is_err() {
+            assert!(d.undo.is_none() && d.coach.decision("x") == crate::memory::Decision::Waiting);
         }
     }
 }
