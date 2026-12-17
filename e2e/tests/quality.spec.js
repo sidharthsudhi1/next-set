@@ -45,6 +45,9 @@ test.describe('accessibility (Chromium)', () => {
         }
       };
       await scan('plan');
+      await page.locator('ul.ex button.ex-open').first().click();
+      await scan('exercise sheet from the plan');
+      await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await page.getByRole('button', { name: 'More options' }).click();
       await page.getByLabel('Knees').check();
@@ -80,8 +83,8 @@ test.describe('accessibility (Chromium)', () => {
       await page.getByRole('dialog', { name: 'Exercise options' }).getByRole('button', { name: 'Close' }).click();
       await page.locator('summary', { hasText: 'Why these numbers?' }).click();
       await page.getByRole('button', { name: 'How to do it' }).click();
-      await scan('how-to sheet');
-      await page.getByRole('dialog', { name: 'How to do it' }).getByRole('button', { name: 'Close' }).click();
+      await scan('exercise sheet in a workout');
+      await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
       await page.locator('main section.ex-card.folded button.ex-line').first().click();
       await scan('workout, second exercise open');
       await page.getByRole('button', { name: 'Minimise workout' }).click();
@@ -98,6 +101,9 @@ test.describe('accessibility (Chromium)', () => {
       await page.getByRole('button', { name: 'Lifts', exact: true }).click();
       await page.locator('button.lift').first().click();
       await scan('lift page');
+      await page.getByRole('button', { name: 'How to do it' }).click();
+      await scan('exercise sheet with history');
+      await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
       await page.getByRole('button', { name: 'Body', exact: true }).click();
       for (const kg of ['80.5', '80']) {
         await page.getByLabel('Value in kg').fill(kg);

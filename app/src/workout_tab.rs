@@ -3,6 +3,7 @@
 //! finish screen.
 
 use crate::coach::{Coach, Mode, configured};
+use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{self, Confetti, fmt_int};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
@@ -10,17 +11,16 @@ use crate::{
     RestTimer, Tab, WorkoutOpen, fmt_clock, fmt_length, local_week, now_ms, scroll_to_top,
 };
 use engine::block::{DELOAD_ADVICE, deload_dose, deload_kg};
-use engine::catalog::{Exercise, alternatives, exercise, strains};
+use engine::catalog::{Exercise, alternatives, exercise};
 use engine::cues::cues;
 use engine::data::AppData;
-use engine::demos::demo;
 use engine::log::{
     Feel, Readiness, SetKind, SetLog, WorkoutLog, e1rm, fmt_kg, last_sets, personal_records,
     sets_done, volume_kg,
 };
 use engine::program::{PlannedExercise, Session, fmt_rest};
 use engine::progression::{Step, next_target};
-use engine::warmup::{self, Move, minutes, warm_up};
+use engine::warmup::{Move, minutes, warm_up};
 use leptos::{
     html::{Input, P},
     prelude::*,
@@ -78,7 +78,7 @@ pub fn block_label(d: &AppData) -> Option<String> {
 }
 
 /// The next target, lightened in a deload week as the workout will be.
-fn target(pe: &PlannedExercise, d: &AppData, deload: bool) -> engine::progression::Target {
+pub fn target(pe: &PlannedExercise, d: &AppData, deload: bool) -> engine::progression::Target {
     let mut t = next_target(pe, &d.logs, &d.athlete(now_ms()));
     if deload {
         t.weight_kg = deload_kg(t.weight_kg, &pe.exercise_id);
@@ -244,6 +244,7 @@ fn SummaryCard(summary: Summary) -> impl IntoView {
 #[component]
 fn SessionPicker() -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
+    let sheet = expect_context::<ExerciseSheet>();
     let tab = expect_context::<RwSignal<Tab>>();
     let open = expect_context::<WorkoutOpen>();
     let summary = expect_context::<RwSignal<Option<Summary>>>();
@@ -297,8 +298,9 @@ fn SessionPicker() -> impl IntoView {
             let deload = d.block(this_week).is_some_and(|b| b.deload());
             // The coach may have changed the rest of this week.
             let changed = d.week_plan_now(this_week).map(|w| w.sessions.len());
-            let shown: Vec<Session> = d
-                .sessions_now(this_week)
+            // As planned: the exercise sheet adds the deload itself.
+            let plain = d.sessions_now(this_week);
+            let shown: Vec<Session> = plain
                 .iter()
                 .map(|s| Session {
                     name: s.name.clone(),
@@ -382,6 +384,31 @@ fn SessionPicker() -> impl IntoView {
                     };
                     let sets: u32 = s.exercises.iter().map(|pe| u32::from(pe.sets)).sum();
                     let count = s.exercises.len();
+                    // Each exercise opens its sheet.
+                    let preview = s
+                        .exercises
+                        .iter()
+                        .zip(&plain[i].exercises)
+                        .map(|(pe, planned)| {
+                            let ex = exercise(&pe.exercise_id);
+                            let planned = planned.clone();
+                            view! {
+                                <li>
+                                    <button
+                                        class="ex-open"
+                                        aria-haspopup="dialog"
+                                        on:click=move |_| sheet.show(&planned.exercise_id, Some(planned.clone()))
+                                    >
+                                        <span class="ex-name">
+                                            {ex.map_or("Unknown exercise", |e| e.name)}
+                                            <small>{ex.map(|e| e.primary.name())}</small>
+                                        </span>
+                                        <span class="muted">{preview_dose(pe, d, deload)}</span>
+                                    </button>
+                                </li>
+                            }
+                        })
+                        .collect_view();
                     if i != next_index {
                         return view! {
                             <section class="card session-row">
@@ -392,26 +419,14 @@ fn SessionPicker() -> impl IntoView {
                                     </p>
                                 </div>
                                 <button on:click=start>"Start"</button>
+                                <details class="sess-ex">
+                                    <summary>"Show exercises"</summary>
+                                    <ul class="preview">{preview}</ul>
+                                </details>
                             </section>
                         }
                         .into_any();
                     }
-                    let preview = s
-                        .exercises
-                        .iter()
-                        .map(|pe| {
-                            let ex = exercise(&pe.exercise_id);
-                            view! {
-                                <li>
-                                    <span class="ex-name">
-                                        {ex.map_or("Unknown exercise", |e| e.name)}
-                                        <small>{ex.map(|e| e.primary.name())}</small>
-                                    </span>
-                                    <span class="muted">{preview_dose(pe, d, deload)}</span>
-                                </li>
-                            }
-                        })
-                        .collect_view();
                     // The Tag leads with the session's first lift: the one to warm up for.
                     let tag = s.exercises.first().map(|pe| {
                         let (big, unit, reps) = headline(pe, d, deload);
@@ -570,9 +585,6 @@ struct Menus {
     set_open: RwSignal<bool>,
     exercise: RwSignal<Option<usize>>,
     exercise_open: RwSignal<bool>,
-    /// The exercise or warm-up move How to do it is open for.
-    how: RwSignal<Option<String>>,
-    how_open: RwSignal<bool>,
 }
 
 /// What the user opened by hand. `ex` is the exercise chosen by tapping it
@@ -596,8 +608,6 @@ pub fn ActiveWorkout() -> impl IntoView {
         set_open: RwSignal::new(false),
         exercise: RwSignal::new(None),
         exercise_open: RwSignal::new(false),
-        how: RwSignal::new(None),
-        how_open: RwSignal::new(false),
     };
     provide_context(menus);
     let focus = Focus {
@@ -828,9 +838,6 @@ pub fn ActiveWorkout() -> impl IntoView {
             </Sheet>
             <Sheet open=menus.exercise_open title="Exercise options">
                 <ExerciseMenu />
-            </Sheet>
-            <Sheet open=menus.how_open title="How to do it">
-                <HowTo />
             </Sheet>
         </main>
     }
@@ -1169,6 +1176,7 @@ fn ExerciseCard(ei: usize, n: usize, open_ex: Memo<Option<usize>>) -> impl IntoV
 fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
     let menus = expect_context::<Menus>();
+    let sheet = expect_context::<ExerciseSheet>();
     let (planned, previous, first_time) = state.with_untracked(|d| {
         let planned = d
             .active
@@ -1262,7 +1270,18 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
     view! {
         <div class="ex-head">
             <div class="ex-title">
-                <h3>{name}</h3>
+                <h3>
+                    <button
+                        class="ex-name-btn"
+                        aria-haspopup="dialog"
+                        on:click={
+                            let id = how_id.clone();
+                            move |_| sheet.show(&id, None)
+                        }
+                    >
+                        {name}
+                    </button>
+                </h3>
                 {muscle}
             </div>
             <span class="count">
@@ -1289,10 +1308,7 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
             <button
                 class="link"
                 aria-haspopup="dialog"
-                on:click=move |_| {
-                    menus.how.set(Some(how_id.clone()));
-                    menus.how_open.set(true);
-                }
+                on:click=move |_| sheet.show(&how_id, None)
             >
                 "How to do it"
             </button>
@@ -1325,75 +1341,12 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
     .into_any()
 }
 
-/// How to do an exercise (every form cue, the muscles it works, the joints
-/// it loads) or a warm-up move, with its demo.
-#[component]
-fn HowTo() -> impl IntoView {
-    let menus = expect_context::<Menus>();
-    move || {
-        let id = menus.how.get()?;
-        let ex = exercise(&id);
-        let (name, steps) = match (ex, warmup::find(&id)) {
-            (Some(ex), _) => (ex.name, cues(&id)),
-            (None, Some(m)) => (m.name, m.cues),
-            (None, None) => return None,
-        };
-        let steps = steps.iter().map(|c| view! { <li>{*c}</li> }).collect_view();
-        let facts = ex.map(|ex| {
-            let works = std::iter::once(ex.primary)
-                .chain(ex.secondary.iter().copied())
-                .map(|m| m.name())
-                .collect::<Vec<_>>()
-                .join(", ");
-            let loads = strains(&id)
-                .iter()
-                .map(|j| j.name())
-                .collect::<Vec<_>>()
-                .join(", ");
-            view! {
-                <dl class="how-facts">
-                    <dt>"Works"</dt>
-                    <dd>{works}</dd>
-                    {(!loads.is_empty()).then(|| view! {
-                        <dt>"Loads"</dt>
-                        <dd>{loads}</dd>
-                    })}
-                </dl>
-            }
-        });
-        // The player exists only while the sheet is open, so closing it
-        // stops the video.
-        let video = demo(&id).map(|v| {
-            let src = format!("https://www.youtube-nocookie.com/embed/{v}?playsinline=1&rel=0");
-            let title = format!("{name} demo");
-            view! {
-                <div class="how-video">
-                    <Show when=move || menus.how_open.get()>
-                        <iframe
-                            src=src.clone()
-                            title=title.clone()
-                            allow="encrypted-media; picture-in-picture; fullscreen"
-                            allowfullscreen=true
-                        ></iframe>
-                    </Show>
-                </div>
-            }
-        });
-        Some(view! {
-            <h3 class="how-name">{name}</h3>
-            {video}
-            <ol class="how-steps">{steps}</ol>
-            {facts}
-        })
-    }
-}
-
 /// The general warm-up, first in the list: open at the start, then folded
 /// to a line once it's done or a set is ticked.
 #[component]
 fn WarmUpCard(warm_open: Memo<bool>, moves: Memo<Vec<&'static Move>>) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
-    let menus = expect_context::<Menus>();
+    let sheet = expect_context::<ExerciseSheet>();
     let focus = expect_context::<Focus>();
     let done = Memo::new(move |_| state.with(|d| d.active.as_ref().is_some_and(|w| w.warmed_up)));
     let length = move || format!("about {} min", minutes(&moves.get()));
@@ -1416,10 +1369,7 @@ fn WarmUpCard(warm_open: Memo<bool>, moves: Memo<Vec<&'static Move>>) -> impl In
                         <button
                             class="warm-move"
                             aria-haspopup="dialog"
-                            on:click=move |_| {
-                                menus.how.set(Some(m.id.to_string()));
-                                menus.how_open.set(true);
-                            }
+                            on:click=move |_| sheet.show(m.id, None)
                         >
                             <span class="warm-name">{m.name}</span>
                             " "

@@ -11,7 +11,9 @@ use wasm_bindgen::JsValue;
 #[component]
 pub fn Sheet(
     open: RwSignal<bool>,
-    title: &'static str,
+    /// May change while open, as the exercise sheet's does.
+    #[prop(into)]
+    title: Signal<&'static str>,
     /// Extra classes on the dialog, such as "review" for a full-height sheet.
     #[prop(optional)]
     class: &'static str,
@@ -21,7 +23,10 @@ pub fn Sheet(
     // True from opening until the closing slide ends.
     let shown = RwSignal::new(false);
     let panel = NodeRef::<leptos::html::Div>::new();
-    let heading_id = format!("sheet-{}", title.to_lowercase().replace(' ', "-"));
+    let heading_id = format!(
+        "sheet-{}",
+        title.get_untracked().to_lowercase().replace(' ', "-")
+    );
     let labelled_by = heading_id.clone();
 
     Effect::new(move |_| {

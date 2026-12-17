@@ -1,6 +1,7 @@
 //! Program screen: the training block, the settings form, the generated week
 //! (with swaps that last), and the rules behind it.
 
+use crate::exercise_sheet::ExerciseSheet;
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
 use crate::workout_tab::gear;
@@ -528,6 +529,7 @@ fn PlanView(
     swapping: RwSignal<Option<String>>,
     swap_open: RwSignal<bool>,
 ) -> impl IntoView {
+    let sheet = expect_context::<ExerciseSheet>();
     let volume = plan_volume(&plan.sessions);
     let frequency = plan_frequency(&plan.sessions);
     let warnings = if plan.warnings.is_empty() {
@@ -580,12 +582,17 @@ fn PlanView(
                         fmt_rest(pe.rest_s)
                     );
                     let id = pe.exercise_id.clone();
+                    let planned = pe.clone();
                     view! {
                         <li>
-                            <span class="ex-line">
-                                <span>{ex_name}</span>
+                            <button
+                                class="ex-open"
+                                aria-haspopup="dialog"
+                                on:click=move |_| sheet.show(&planned.exercise_id, Some(planned.clone()))
+                            >
+                                <span class="ex-link">{ex_name}</span>
                                 {muscle}
-                            </span>
+                            </button>
                             <span class="ex-dose">
                                 <span class="muted">{dose}</span>
                                 <button
