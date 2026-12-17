@@ -9,7 +9,7 @@ use crate::data::{AppData, Week};
 use crate::log::{
     Feel, SetKind, SetLog, WorkoutLog, exercise_history, fmt_kg, logged_exercise_ids,
 };
-use crate::program::{Goal, PlannedExercise, Session, fmt_rest};
+use crate::program::{Goal, PlannedExercise, Session, Split, fmt_rest};
 use crate::progression::next_target;
 use crate::volume::{fmt_sets, logged_volume, sets};
 use std::fmt::Write;
@@ -230,6 +230,9 @@ pub(crate) fn header(
             equipment.join(", ")
         }
     );
+    if s.split != Split::Auto {
+        let _ = writeln!(out, "Split: {}.", s.split.name());
+    }
     let names = |m: &[&str]| m.join(", ");
     if !s.focus.is_empty() {
         let focus: Vec<&str> = s.focus.iter().map(|m| m.name()).collect();
@@ -473,6 +476,16 @@ mod tests {
         assert!(text.contains("No plan made yet."));
         assert!(text.contains("No workouts logged yet."));
         assert!(text.contains(RULES));
+    }
+
+    #[test]
+    fn a_chosen_split_is_named_and_auto_adds_nothing() {
+        let auto = context(&AppData::default(), 10 * DAY_MS, week(0), &date);
+        assert!(!auto.contains("Split:"));
+        let mut d = AppData::default();
+        d.settings.split = Split::PushPullLegs;
+        let text = context(&d, 10 * DAY_MS, week(0), &date);
+        assert!(text.contains("Split: Push/pull/legs.\n"), "{text}");
     }
 
     #[test]
