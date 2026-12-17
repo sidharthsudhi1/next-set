@@ -136,6 +136,10 @@ pub fn WorkoutTab() -> impl IntoView {
 pub fn ask_coach(mode: Mode, text: &str) {
     let state = expect_context::<RwSignal<AppData>>();
     expect_context::<Coach>().ask(mode, text, state);
+    // Straight to the chat, where the answer comes in.
+    expect_context::<crate::coach_tab::CoachView>()
+        .chat
+        .set(true);
     expect_context::<RwSignal<Tab>>().set(Tab::Coach);
     scroll_to_top();
 }
@@ -276,7 +280,7 @@ fn SessionPicker() -> impl IntoView {
                 .into_any();
             }
 
-            let Some(plan) = &d.plan else {
+            if d.plan.is_none() {
                 return view! {
                     <section class="card empty">
                         <span class="empty-ico">
@@ -289,7 +293,7 @@ fn SessionPicker() -> impl IntoView {
                     </section>
                 }
                 .into_any();
-            };
+            }
             let this_week = local_week(now_ms());
             // In a deload week the cards show the lighter session that will start.
             let deload = d.block(this_week).is_some_and(|b| b.deload());
@@ -307,12 +311,7 @@ fn SessionPicker() -> impl IntoView {
                     },
                 })
                 .collect();
-            let done = d
-                .logs
-                .iter()
-                .filter(|w| local_week(w.started_ms) == this_week)
-                .count();
-            let planned = changed.map_or(plan.sessions.len(), |left| done + left);
+            let (done, planned) = week_counts(d, this_week);
             let progress = match block_label(d) {
                 Some(block) => format!("{done} of {planned} sessions done · {block}"),
                 None => format!("{done} of {planned} sessions done"),
@@ -1943,4 +1942,19 @@ fn ExerciseMenu() -> impl IntoView {
         </button>
     }
     .into_any()
+}
+
+/// This week's sessions done, and planned: the plan's, or those done plus
+/// the ones the coach left when it changed the rest of the week.
+pub fn week_counts(d: &AppData, this_week: i64) -> (usize, usize) {
+    let done = d
+        .logs
+        .iter()
+        .filter(|w| local_week(w.started_ms) == this_week)
+        .count();
+    let planned = match d.week_plan_now(this_week) {
+        Some(w) => done + w.sessions.len(),
+        None => d.plan.as_ref().map_or(0, |p| p.sessions.len()),
+    };
+    (done, planned)
 }

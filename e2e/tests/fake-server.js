@@ -90,6 +90,12 @@ export async function saveCode(page, code = CODE) {
   await expect(page.getByRole('heading', { name: 'Coach', exact: true })).toBeVisible();
 }
 
+/** From the Coach tab's desk to the chat. */
+export async function openChat(page) {
+  await page.locator('section.last').getByRole('button', { name: 'Open chat' }).click();
+  await expect(page.getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
+}
+
 export async function ask(page, question) {
   await page.getByLabel('Your question').fill(question);
   await page.getByRole('button', { name: 'Send' }).click();
