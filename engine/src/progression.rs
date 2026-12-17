@@ -4,15 +4,20 @@
 //! Double progression steered by reps in reserve: add reps inside the planned
 //! range, add load once every set reaches the top of the range with reps to
 //! spare, and back off when the bottom of the range is missed twice in a row.
+//! The first time on an exercise, a guess from a similar lift or from the
+//! strength standards for the athlete's build.
 
-use crate::catalog::{Equipment, exercise};
-use crate::log::{SetLog, WorkoutLog, fmt_kg};
+use crate::catalog::{Exercise, Load, exercise};
+use crate::log::{SetLog, WorkoutLog, e1rm, fmt_kg};
 use crate::program::PlannedExercise;
+use crate::standards::{Athlete, Sex, beginner_max};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Never done before: find a starting weight.
+    /// Never done before, and nothing to guess a weight from.
     Start,
+    /// Never done before: a first guess at the weight.
+    Estimate(Basis),
     /// Every set reached the top of the range with reps to spare.
     AddWeight,
     /// Inside the range: same weight, one more rep.
@@ -25,9 +30,36 @@ pub enum Step {
     Reduce,
 }
 
+/// What a first guess at a weight came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Basis {
+    /// The closest lift already logged, by its catalogue id.
+    Lift(&'static str),
+    /// Strength standards for the athlete's bodyweight and sex, and age if known.
+    Body { age: bool },
+}
+
+impl Step {
+    /// The exercise has never been done before.
+    pub fn first_time(self) -> bool {
+        matches!(self, Step::Start | Step::Estimate(_))
+    }
+}
+
+impl Basis {
+    /// "Bench Press", or "bodyweight, sex and age".
+    fn source(self) -> &'static str {
+        match self {
+            Basis::Lift(id) => exercise(id).map_or(id, |e| e.name),
+            Basis::Body { age: true } => "bodyweight, sex and age",
+            Basis::Body { age: false } => "bodyweight and sex",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
-    /// 0 for bodyweight work or a first attempt.
+    /// 0 for bodyweight work, or a first attempt with nothing to guess from.
     pub weight_kg: f32,
     /// Reps to aim for on each set.
     pub reps: u8,
@@ -37,10 +69,108 @@ pub struct Target {
 /// Smallest sensible jump for the equipment: a pair of 1.25 kg plates on a
 /// barbell, the next dumbbell up, or one pin on a cable or machine stack.
 pub fn increment_kg(exercise_id: &str) -> f32 {
-    match exercise(exercise_id).map(|e| e.equipment) {
-        Some(eq) if eq.contains(&Equipment::Dumbbell) && !eq.contains(&Equipment::Barbell) => 2.0,
+    match exercise(exercise_id).map(Exercise::load) {
+        Some(Load::Dumbbell) => 2.0,
         _ => 2.5,
     }
+}
+
+/// What the empty bar weighs.
+const BAR_KG: f32 = 20.0;
+
+/// The lightest load the equipment makes: the empty bar, or one step.
+fn lightest_kg(ex: &Exercise) -> f32 {
+    if ex.load() == Load::Barbell {
+        BAR_KG
+    } else {
+        increment_kg(ex.id)
+    }
+}
+
+/// Each loaded lift in the history with how many times its standard the
+/// athlete lifts: the best working set of its latest workout, deloads left
+/// out. Reps in reserve not noted count as none, to stay on the safe side.
+fn strength_by_lift(
+    history: &[WorkoutLog],
+    standard: &dyn Fn(&str) -> Option<f32>,
+) -> Vec<(&'static Exercise, f32)> {
+    let mut out: Vec<(&'static Exercise, f32)> = Vec::new();
+    let logged = history
+        .iter()
+        .rev()
+        .filter(|w| !w.deload)
+        .flat_map(|w| &w.exercises);
+    for e in logged {
+        let Some(ex) = exercise(&e.planned.exercise_id) else {
+            continue;
+        };
+        if out.iter().any(|(seen, _)| seen.id == ex.id) {
+            continue;
+        }
+        let best = e
+            .sets
+            .iter()
+            .filter(|s| s.working())
+            .map(e1rm)
+            .fold(0.0, f32::max);
+        if let Some(std) = standard(ex.id).filter(|_| best > 0.0) {
+            out.push((ex, best / std));
+        }
+    }
+    out
+}
+
+/// A first guess at the weight for an exercise never done before. It comes
+/// from the closest lift already logged (same movement, else same main
+/// muscle), scaled by the standards for the two lifts. Strength carries over
+/// loosely between muscles and a new movement takes practice, so without a
+/// lift alike it comes from the standard for the athlete's bodyweight and
+/// sex. The weight suits the top of the rep range with the most reps in
+/// reserve, the light end of the plan, because a guess can be off.
+fn first_guess(
+    planned: &PlannedExercise,
+    history: &[WorkoutLog],
+    athlete: &Athlete,
+) -> Option<Target> {
+    let ex = exercise(&planned.exercise_id)?;
+    // Between two lifts bodyweight barely matters, so without a weigh-in
+    // a typical one does.
+    let bodyweight = athlete.bodyweight_kg.unwrap_or(match athlete.sex {
+        Some(Sex::Male) => 80.0,
+        Some(Sex::Female) => 60.0,
+        None => 70.0,
+    });
+    let standard = |id: &str| beginner_max(id, athlete.sex, bodyweight, athlete.age);
+    let own = standard(ex.id)?;
+    let logged = strength_by_lift(history, &standard);
+    let alike: [&dyn Fn(&Exercise) -> bool; 2] =
+        [&|e| e.pattern == ex.pattern, &|e| e.primary == ex.primary];
+    let (max, basis) = alike
+        .iter()
+        .find_map(|alike| {
+            let mut close: Vec<_> = logged.iter().filter(|(e, _)| alike(e)).collect();
+            close.sort_by(|a, b| a.1.total_cmp(&b.1));
+            // The lower middle: when two lifts disagree, the careful guess.
+            let (e, times) = close.get(close.len().saturating_sub(1) / 2)?;
+            Some((own * times, Basis::Lift(e.id)))
+        })
+        .or_else(|| {
+            (athlete.bodyweight_kg.is_some() && athlete.sex.is_some()).then_some((
+                own,
+                Basis::Body {
+                    age: athlete.age.is_some(),
+                },
+            ))
+        })?;
+    let step = increment_kg(ex.id);
+    // Epley the other way round: the weight that allows this many reps.
+    let reps_to_failure = planned.rep_max.saturating_add(planned.rir_max);
+    let kg = max / (1.0 + f32::from(reps_to_failure) / 30.0);
+    Some(Target {
+        weight_kg: ((kg / step).floor() * step).max(lightest_kg(ex)),
+        reps: planned.rep_max,
+        step: Step::Estimate(basis),
+    })
 }
 
 /// Completed working sets for this exercise in the most recent workouts,
@@ -68,18 +198,30 @@ fn recent_sets(history: &[WorkoutLog], exercise_id: &str) -> Vec<Vec<SetLog>> {
         .collect()
 }
 
-/// What to aim for next time on `planned`, given the workout history.
-pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog]) -> Target {
+/// The heaviest weight in `sets` and the sets done at it, in order.
+fn top_sets(sets: &[SetLog]) -> (f32, Vec<&SetLog>) {
+    let weight = sets.iter().map(|s| s.weight_kg).fold(0.0, f32::max);
+    (
+        weight,
+        sets.iter().filter(|s| s.weight_kg == weight).collect(),
+    )
+}
+
+/// What to aim for next time on `planned`, given the workout history. The
+/// first time, a guess from other lifts or from the athlete's build.
+pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog], athlete: &Athlete) -> Target {
     let recent = recent_sets(history, &planned.exercise_id);
     let Some(last) = recent.first() else {
-        return Target {
+        return first_guess(planned, history, athlete).unwrap_or(Target {
             weight_kg: 0.0,
             reps: planned.rep_min,
             step: Step::Start,
-        };
+        });
     };
-    // The first set shows the working weight and the freshest effort.
-    let weight = last[0].weight_kg;
+    // The heaviest weight is the working weight: a lighter set before it
+    // was a feeler, and one after it a back-off. The first set at that
+    // weight shows the freshest effort.
+    let (weight, last) = top_sets(last);
     let first_reps = last[0].reps;
     if weight <= 0.0 {
         // Bodyweight: the reps are the only dial.
@@ -94,17 +236,18 @@ pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog]) -> Target 
     let spare = last
         .iter()
         .all(|s| s.rir.is_none_or(|r| r >= planned.rir_min));
-    let short = |sets: &[SetLog]| sets[0].reps < planned.rep_min;
+    let short = |sets: &[&SetLog]| sets[0].reps < planned.rep_min;
     let inc = increment_kg(&planned.exercise_id);
 
     let (weight_kg, reps, step) = if topped && spare {
         (weight + inc, planned.rep_min, Step::AddWeight)
     } else if topped {
         (weight, planned.rep_max, Step::Hold)
-    } else if short(last) {
-        let twice = recent
-            .get(1)
-            .is_some_and(|before| short(before) && before[0].weight_kg == weight);
+    } else if short(&last) {
+        let twice = recent.get(1).is_some_and(|before| {
+            let (before_kg, before) = top_sets(before);
+            short(&before) && before_kg == weight
+        });
         if twice {
             // About 10% lighter, to the nearest weight the equipment can make.
             let lighter = ((weight * 0.9) / inc).round() * inc;
@@ -130,6 +273,12 @@ impl Target {
             Step::Start => format!(
                 "First time: pick a weight you can lift {}–{} times with {}–{} reps left in reserve.",
                 planned.rep_min, planned.rep_max, planned.rir_min, planned.rir_max
+            ),
+            Step::Estimate(basis) => format!(
+                "First time: try {goal}, a guess from your {}. Adjust after set 1 so each set ends with {}–{} reps left.",
+                basis.source(),
+                planned.rir_min,
+                planned.rir_max
             ),
             Step::AddReps if self.weight_kg <= 0.0 => {
                 format!("Target: {} reps, one more than last time.", self.reps)
@@ -167,6 +316,12 @@ impl Target {
                 fmt_kg(increment_kg(&planned.exercise_id)),
                 planned.rep_max
             ),
+            Step::Estimate(basis) => {
+                format!(
+                    "First try, from your {}. Adjust after set 1.",
+                    basis.source()
+                )
+            }
             Step::AddReps => "One more rep than last time.".to_string(),
             Step::Hold => "Same weight: last time was harder than planned.".to_string(),
             Step::Repeat => format!("Same weight: last time fell short of {}.", planned.rep_min),
@@ -182,6 +337,7 @@ impl Target {
 mod tests {
     use super::*;
     use crate::log::{ExerciseLog, SetKind};
+    use crate::standards::Sex;
 
     fn planned(id: &str) -> PlannedExercise {
         PlannedExercise {
@@ -224,7 +380,23 @@ mod tests {
     }
 
     fn target(history: &[WorkoutLog]) -> Target {
-        next_target(&planned("bench-press"), history)
+        next_target(&planned("bench-press"), history, &Athlete::default())
+    }
+
+    fn man(bodyweight_kg: f32, age: Option<u8>) -> Athlete {
+        Athlete {
+            bodyweight_kg: Some(bodyweight_kg),
+            sex: Some(Sex::Male),
+            age,
+        }
+    }
+
+    /// The lift a first guess came from.
+    fn guessed_from(id: &str, history: &[WorkoutLog]) -> &'static str {
+        match next_target(&planned(id), history, &Athlete::default()).step {
+            Step::Estimate(Basis::Lift(from)) => from,
+            step => panic!("{id}: {step:?}"),
+        }
     }
 
     #[test]
@@ -274,6 +446,8 @@ mod tests {
         let p = planned("bench-press");
         for step in [
             Step::Start,
+            Step::Estimate(Basis::Lift("db-bench-press")),
+            Step::Estimate(Basis::Body { age: true }),
             Step::AddWeight,
             Step::AddReps,
             Step::Hold,
@@ -294,7 +468,7 @@ mod tests {
     fn dumbbells_go_up_by_the_next_dumbbell() {
         let p = planned("db-bench-press");
         let h = [session("db-bench-press", &[(24.0, 10, Some(2)); 3])];
-        assert_eq!(next_target(&p, &h).weight_kg, 26.0);
+        assert_eq!(next_target(&p, &h, &Athlete::default()).weight_kg, 26.0);
     }
 
     #[test]
@@ -363,7 +537,7 @@ mod tests {
     #[test]
     fn bodyweight_work_adds_reps() {
         let h = [session("push-up", &[(0.0, 15, None), (0.0, 12, None)])];
-        let t = next_target(&planned("push-up"), &h);
+        let t = next_target(&planned("push-up"), &h, &Athlete::default());
         assert_eq!(
             t,
             Target {
@@ -410,5 +584,184 @@ mod tests {
         w.exercises[0].sets[3].kind = SetKind::Drop;
         let t = target(&[w]);
         assert_eq!((t.weight_kg, t.step), (62.5, Step::AddWeight));
+    }
+
+    #[test]
+    fn first_time_with_bodyweight_and_sex_guesses_from_the_standard() {
+        // A man of 80 kg: the Beginner bench is 55 kg. 6-10 reps with 1-3 in
+        // reserve is at most 13 from failure: 55 / (1 + 13/30) = 38.4 kg,
+        // down to a weight the bar can make.
+        let t = next_target(&planned("bench-press"), &[], &man(80.0, Some(30)));
+        assert_eq!(
+            t,
+            Target {
+                weight_kg: 37.5,
+                reps: 10,
+                step: Step::Estimate(Basis::Body { age: true })
+            }
+        );
+        // At 60 the standard is about a quarter lower.
+        let older = next_target(&planned("bench-press"), &[], &man(80.0, Some(60)));
+        assert_eq!(older.weight_kg, 27.5);
+        // Without an age, the standard for 25 to 40.
+        let ageless = next_target(&planned("bench-press"), &[], &man(80.0, None));
+        assert_eq!(
+            (ageless.weight_kg, ageless.step),
+            (37.5, Step::Estimate(Basis::Body { age: false }))
+        );
+    }
+
+    #[test]
+    fn first_time_without_bodyweight_or_sex_stays_open() {
+        let unknown = [
+            Athlete::default(),
+            Athlete {
+                sex: None,
+                ..man(80.0, Some(30))
+            },
+            Athlete {
+                bodyweight_kg: None,
+                ..man(80.0, Some(30))
+            },
+        ];
+        for a in unknown {
+            let t = next_target(&planned("bench-press"), &[], &a);
+            assert_eq!((t.weight_kg, t.step), (0.0, Step::Start), "{a:?}");
+        }
+    }
+
+    #[test]
+    fn a_logged_lift_steers_the_guess_for_a_new_one() {
+        // Bench 80 x 8 with 2 in reserve is about 107 kg for one. A dumbbell
+        // bench beginner handles about a third of a barbell bench per hand:
+        // about 37 kg for one, 24 kg per dumbbell for up to 13 from failure.
+        let h = [session("bench-press", &[(80.0, 8, Some(2))])];
+        let t = next_target(&planned("db-bench-press"), &h, &Athlete::default());
+        assert_eq!(
+            t,
+            Target {
+                weight_kg: 24.0,
+                reps: 10,
+                step: Step::Estimate(Basis::Lift("bench-press"))
+            }
+        );
+        // Bodyweight and sex barely move it: the ratio between lifts matters.
+        let known = next_target(&planned("db-bench-press"), &h, &man(80.0, Some(30)));
+        assert_eq!(known.weight_kg, 24.0);
+    }
+
+    #[test]
+    fn the_closest_logged_lift_steers_the_guess() {
+        let h = [
+            session("lat-pulldown", &[(60.0, 10, Some(2))]),
+            session("bench-press", &[(80.0, 8, Some(2))]),
+            session("leg-extension", &[(50.0, 12, Some(1))]),
+        ];
+        // Same movement first, then same main muscle.
+        assert_eq!(guessed_from("machine-chest-press", &h), "bench-press");
+        assert_eq!(guessed_from("cable-fly", &h), "bench-press");
+        assert_eq!(guessed_from("seated-cable-row", &h), "lat-pulldown");
+        assert_eq!(guessed_from("back-squat", &h), "leg-extension");
+        // Nothing alike: the standard for the athlete's build, if known.
+        let t = next_target(&planned("db-curl"), &h, &Athlete::default());
+        assert_eq!(t.step, Step::Start);
+        let t = next_target(&planned("db-curl"), &h, &man(80.0, None));
+        assert_eq!(t.step, Step::Estimate(Basis::Body { age: false }));
+    }
+
+    #[test]
+    fn two_alike_lifts_give_the_more_careful_guess() {
+        // Strong on dumbbells, weaker on the bar: the bar sets the guess.
+        let h = [
+            session("bench-press", &[(80.0, 8, Some(2))]),
+            session("db-bench-press", &[(34.0, 10, Some(2))]),
+        ];
+        assert_eq!(guessed_from("machine-chest-press", &h), "bench-press");
+    }
+
+    #[test]
+    fn a_guess_is_never_lighter_than_the_equipment_allows() {
+        let small = Athlete {
+            bodyweight_kg: Some(50.0),
+            sex: Some(Sex::Female),
+            age: Some(30),
+        };
+        // The empty bar is the lightest barbell lift.
+        assert_eq!(
+            next_target(&planned("barbell-curl"), &[], &small).weight_kg,
+            20.0
+        );
+        // The lightest dumbbell step.
+        assert_eq!(
+            next_target(&planned("db-rear-delt-fly"), &[], &small).weight_kg,
+            2.0
+        );
+    }
+
+    #[test]
+    fn no_guess_for_bodyweight_work_or_a_lift_without_a_standard() {
+        let h = [session("bench-press", &[(80.0, 8, Some(2))])];
+        for id in ["push-up", "db-hip-thrust"] {
+            let t = next_target(&planned(id), &h, &man(80.0, Some(30)));
+            assert_eq!((t.weight_kg, t.step), (0.0, Step::Start), "{id}");
+        }
+        // Bodyweight sets say nothing about how much to load.
+        let h = [session("push-up", &[(0.0, 15, Some(2))])];
+        let t = next_target(&planned("db-bench-press"), &h, &Athlete::default());
+        assert_eq!(t.step, Step::Start);
+    }
+
+    #[test]
+    fn a_first_guess_says_where_it_came_from_and_to_adjust() {
+        let p = planned("db-bench-press");
+        let t = Target {
+            weight_kg: 24.0,
+            reps: 10,
+            step: Step::Estimate(Basis::Lift("bench-press")),
+        };
+        assert_eq!(
+            t.describe(&p),
+            "First time: try 24 kg × 10, a guess from your Bench Press. Adjust after set 1 so each set ends with 1–3 reps left."
+        );
+        assert_eq!(
+            t.reason(&p),
+            "First try, from your Bench Press. Adjust after set 1."
+        );
+        let body = |age| Target {
+            step: Step::Estimate(Basis::Body { age }),
+            ..t.clone()
+        };
+        assert!(
+            body(true)
+                .reason(&p)
+                .starts_with("First try, from your bodyweight, sex and age. ")
+        );
+        assert!(
+            body(false)
+                .reason(&p)
+                .starts_with("First try, from your bodyweight and sex. ")
+        );
+        assert!(Step::Start.first_time() && body(true).step.first_time());
+        assert!(!Step::AddReps.first_time());
+    }
+
+    #[test]
+    fn a_heavier_set_after_a_light_first_one_sets_the_next_target() {
+        // The first set was a guess that felt light, so the rest went heavier.
+        let h = [session(
+            "bench-press",
+            &[(40.0, 12, Some(5)), (50.0, 8, Some(2)), (50.0, 8, Some(2))],
+        )];
+        assert_eq!(
+            target(&h),
+            Target {
+                weight_kg: 50.0,
+                reps: 9,
+                step: Step::AddReps
+            }
+        );
+        // Short twice at the same top weight, after lighter first sets.
+        let short = session("bench-press", &[(60.0, 8, Some(3)), (80.0, 4, Some(0))]);
+        assert_eq!(target(&[short.clone(), short]).step, Step::Reduce);
     }
 }

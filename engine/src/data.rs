@@ -1,10 +1,11 @@
 //! Everything the app stores, plus JSON backup and restore.
 
 use crate::block::{BlockWeek, block_week};
-use crate::body::BodyEntry;
+use crate::body::{BodyEntry, Measure, series};
 use crate::log::WorkoutLog;
 use crate::memory::CoachMemory;
 use crate::program::{Plan, Session, Settings};
+use crate::standards::Athlete;
 use serde::{Deserialize, Serialize};
 
 pub const DATA_VERSION: u32 = 1;
@@ -164,10 +165,12 @@ impl AppData {
         let Some(session) = self.sessions_now(this_week).get(session_index) else {
             return;
         };
+        let athlete = self.athlete(now_ms);
         self.active = Some(WorkoutLog::start(
             session,
             session_index,
             &self.logs,
+            &athlete,
             now_ms,
             readiness,
             deload,
@@ -190,6 +193,8 @@ impl AppData {
     /// Swaps exercise `ei` of the workout in progress. With `for_good`, the
     /// plan's session uses the new exercise from now on too.
     pub fn swap_exercise(&mut self, ei: usize, exercise_id: &str, for_good: bool) {
+        // The workout's start is clock enough for the athlete's age.
+        let athlete = self.athlete(self.active.as_ref().map_or(0, |w| w.started_ms));
         let Some(w) = self.active.as_mut() else {
             return;
         };
@@ -201,7 +206,7 @@ impl AppData {
         }) else {
             return;
         };
-        w.swap(ei, exercise_id, &self.logs);
+        w.swap(ei, exercise_id, &self.logs, &athlete);
         if for_good {
             w.exercises[ei].swapped_from = None;
             self.swap_in_plan(&plan_id, exercise_id);
@@ -234,6 +239,24 @@ impl AppData {
         self.logs.retain(|w| w.started_ms != started_ms);
         if self.logs.len() < before && !self.deleted_logs.contains(&started_ms) {
             self.deleted_logs.push(started_ms);
+        }
+    }
+
+    /// The latest weigh-in, sex and age, for first guesses at weights.
+    pub fn athlete(&self, now_ms: i64) -> Athlete {
+        // Milliseconds in an average Gregorian year.
+        const YEAR_MS: i64 = 31_556_952_000;
+        let year = 1970 + now_ms.div_euclid(YEAR_MS);
+        Athlete {
+            bodyweight_kg: series(&self.body, Measure::Bodyweight)
+                .last()
+                .map(|e| e.value),
+            sex: self.settings.sex,
+            age: self
+                .settings
+                .born
+                .and_then(|born| u8::try_from(year - i64::from(born)).ok())
+                .filter(|age| (1..=120).contains(age)),
         }
     }
 
@@ -277,6 +300,7 @@ impl AppData {
 mod tests {
     use super::*;
     use crate::program::generate;
+    use crate::standards::{Athlete, Sex};
 
     fn with_plan() -> AppData {
         let settings = Settings::default();
@@ -541,5 +565,70 @@ mod tests {
                 .flat_map(|s| &s.exercises)
                 .all(|pe| pe.exercise_id != first)
         );
+    }
+
+    /// Noon UTC on 17 December 2026.
+    const DEC_17_2026: i64 = 1_797_508_800_000;
+
+    fn weigh_in(id: &str, at_ms: i64, kg: f32) -> BodyEntry {
+        BodyEntry {
+            id: id.into(),
+            at_ms,
+            measure: crate::body::Measure::Bodyweight,
+            value: kg,
+            deleted: false,
+        }
+    }
+
+    #[test]
+    fn the_athlete_is_the_latest_weigh_in_with_sex_and_age() {
+        let mut d = AppData::default();
+        assert_eq!(d.athlete(DEC_17_2026), Athlete::default());
+        d.settings.sex = Some(Sex::Female);
+        d.settings.born = Some(1990);
+        d.add_body(weigh_in("a", 2, 68.0));
+        d.add_body(weigh_in("b", 1, 70.0));
+        d.add_body(weigh_in("c", 3, 90.0));
+        d.delete_body("c");
+        assert_eq!(
+            d.athlete(DEC_17_2026),
+            Athlete {
+                bodyweight_kg: Some(68.0),
+                sex: Some(Sex::Female),
+                age: Some(36),
+            }
+        );
+        // A birth year that can't be right gives no age.
+        d.settings.born = Some(2031);
+        assert_eq!(d.athlete(DEC_17_2026).age, None);
+    }
+
+    #[test]
+    fn sex_and_birth_year_are_saved_only_once_set() {
+        let mut d = AppData::default();
+        let json = d.to_json();
+        assert!(!json.contains("sex") && !json.contains("born"), "{json}");
+        d.settings.sex = Some(Sex::Male);
+        d.settings.born = Some(1992);
+        let back = AppData::from_json(&d.to_json()).unwrap();
+        assert_eq!(back.settings.sex, Some(Sex::Male));
+        assert_eq!(back.settings.born, Some(1992));
+    }
+
+    #[test]
+    fn a_first_workout_starts_from_the_guessed_weights() {
+        let mut d = with_plan();
+        d.settings.sex = Some(Sex::Male);
+        d.settings.born = Some(1996);
+        d.add_body(weigh_in("a", 1, 80.0));
+        d.start_workout(0, DEC_17_2026, 0, None);
+        let w = d.active.as_ref().unwrap();
+        let bench = w
+            .exercises
+            .iter()
+            .find(|e| e.planned.exercise_id == "bench-press")
+            .expect("upper A benches");
+        assert!(bench.sets.iter().all(|s| s.weight_kg == 37.5), "{bench:?}");
+        assert!(bench.sets.iter().all(|s| s.reps == bench.planned.rep_max));
     }
 }

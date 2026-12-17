@@ -13,6 +13,7 @@
 
 use crate::block::DEFAULT_BLOCK_WEEKS;
 use crate::catalog::{CATALOG, Equipment, Exercise, Joint, Muscle, Pattern, exercise, strains};
+use crate::standards::Sex;
 use crate::volume::{Volume, fmt_sets, plan_frequency, plan_volume, sets};
 use crate::warmup;
 use serde::{Deserialize, Serialize};
@@ -56,6 +57,12 @@ pub struct Settings {
         skip_serializing_if = "is_default_block"
     )]
     pub block_weeks: u8,
+    /// For a first guess at the weight on a new exercise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sex: Option<Sex>,
+    /// Year of birth, so the age stays right as years pass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub born: Option<u16>,
 }
 
 fn default_block_weeks() -> u8 {
@@ -275,6 +282,8 @@ impl Default for Settings {
             swaps: BTreeMap::new(),
             split: Split::Auto,
             block_weeks: DEFAULT_BLOCK_WEEKS,
+            sex: None,
+            born: None,
         }
     }
 }

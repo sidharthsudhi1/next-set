@@ -176,6 +176,46 @@ pub struct Exercise {
     pub main_lift: bool,
 }
 
+/// What the number on a set means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Load {
+    /// Everything on the bar, the bar included.
+    Barbell,
+    /// One dumbbell, even when both hands share it.
+    Dumbbell,
+    /// The weight picked on a cable or machine.
+    Stack,
+    /// No weight to pick: the body is the load.
+    Bodyweight,
+}
+
+impl Load {
+    /// One line for the workout screen, or nothing for bodyweight work.
+    pub fn note(self) -> Option<&'static str> {
+        match self {
+            Load::Barbell => Some("Total weight, bar included."),
+            Load::Dumbbell => Some("Weight of one dumbbell."),
+            Load::Stack => Some("Weight on the stack."),
+            Load::Bodyweight => None,
+        }
+    }
+}
+
+impl Exercise {
+    pub fn load(&self) -> Load {
+        let uses = |q| self.equipment.contains(&q);
+        if uses(Equipment::Barbell) {
+            Load::Barbell
+        } else if uses(Equipment::Dumbbell) {
+            Load::Dumbbell
+        } else if uses(Equipment::Cable) || uses(Equipment::Machine) {
+            Load::Stack
+        } else {
+            Load::Bodyweight
+        }
+    }
+}
+
 pub fn exercise(id: &str) -> Option<&'static Exercise> {
     CATALOG.iter().find(|e| e.id == id)
 }
@@ -381,6 +421,25 @@ mod tests {
         for e in CATALOG {
             assert!(!alternatives(e.id, &Equipment::ALL).is_empty() || e.id == "leg-extension");
         }
+    }
+
+    #[test]
+    fn the_load_says_what_the_weight_means() {
+        let load = |id| exercise(id).unwrap().load();
+        assert_eq!(load("bench-press"), Load::Barbell);
+        assert_eq!(load("hip-thrust"), Load::Barbell);
+        assert_eq!(load("db-curl"), Load::Dumbbell);
+        assert_eq!(load("goblet-squat"), Load::Dumbbell);
+        assert_eq!(load("bulgarian-split-squat"), Load::Dumbbell);
+        assert_eq!(load("lat-pulldown"), Load::Stack);
+        assert_eq!(load("leg-press"), Load::Stack);
+        assert_eq!(load("push-up"), Load::Bodyweight);
+        assert_eq!(load("pull-up"), Load::Bodyweight);
+        assert_eq!(load("bench-dip"), Load::Bodyweight);
+        assert_eq!(Load::Barbell.note(), Some("Total weight, bar included."));
+        assert_eq!(Load::Dumbbell.note(), Some("Weight of one dumbbell."));
+        assert_eq!(Load::Stack.note(), Some("Weight on the stack."));
+        assert_eq!(Load::Bodyweight.note(), None);
     }
 
     #[test]

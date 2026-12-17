@@ -10,6 +10,7 @@ use crate::log::fmt_kg;
 use crate::memory::Speaker;
 use crate::program::{PlannedExercise, fmt_rest};
 use crate::progression::{Step, next_target};
+use crate::standards::Athlete;
 use std::fmt::Write;
 
 /// Chat messages the coach sees before the athlete's new one.
@@ -17,10 +18,11 @@ pub const HISTORY: usize = 10;
 
 /// "- Bench Press: 3×6–10, RIR 1–3, rest 2:00 [next: 62.5 kg × 8]". The
 /// reason for the target comes from `exercise_history`.
-pub(super) fn exercise_line(pe: &PlannedExercise, d: &AppData) -> String {
-    let t = next_target(pe, &d.logs);
+pub(super) fn exercise_line(pe: &PlannedExercise, d: &AppData, athlete: &Athlete) -> String {
+    let t = next_target(pe, &d.logs, athlete);
     let next = match t.step {
         Step::Start => "first time".to_string(),
+        Step::Estimate(_) => format!("first time, try {} kg × {}", fmt_kg(t.weight_kg), t.reps),
         _ if t.weight_kg <= 0.0 => format!("{} reps", t.reps),
         _ => format!("{} kg × {}", fmt_kg(t.weight_kg), t.reps),
     };
@@ -93,6 +95,7 @@ pub fn card(
     week: Week,
     date: &dyn Fn(i64) -> String,
 ) -> String {
+    let athlete = d.athlete(now_ms);
     let mut out = String::new();
     header(&mut out, d, now_ms, week, date);
     let notes = d.coach.note_aliases();
@@ -115,7 +118,7 @@ pub fn card(
                 };
                 let _ = writeln!(out, "{}{next}:", session.name);
                 for pe in &session.exercises {
-                    let _ = writeln!(out, "{}", exercise_line(pe, d));
+                    let _ = writeln!(out, "{}", exercise_line(pe, d, &athlete));
                 }
             }
             for w in &plan.warnings {
@@ -368,5 +371,23 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_first_guess_is_marked_as_one() {
+        // The athlete benches but has never done dumbbell bench.
+        let d = athlete(2, 0);
+        let pe = PlannedExercise {
+            exercise_id: "db-bench-press".into(),
+            sets: 3,
+            rep_min: 6,
+            rep_max: 10,
+            rir_min: 1,
+            rir_max: 3,
+            rest_s: 120,
+        };
+        let line = exercise_line(&pe, &d, &Athlete::default());
+        assert!(line.contains("[next: first time, try "), "{line}");
+        assert!(line.ends_with(" kg × 10]"), "{line}");
     }
 }

@@ -915,10 +915,13 @@ main.workout {
 
 .wk-tag h2,
 .wk-tag .tag-sub,
+/* Up to two lines, which the row's fixed height holds. */
 .tag-why {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.3;
 }
 
 .tag-row {
@@ -2899,4 +2902,11 @@ section.last button {
   border: 2px solid var(--bg);
   border-radius: 50%;
   background: var(--accent);
+}
+
+/* What the weight on a set means, above the set table. */
+.load-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
 }
