@@ -11,6 +11,8 @@ pub enum Icon {
     Chart,
     Check,
     ChevronDown,
+    ChevronLeft,
+    ChevronRight,
     Clock,
     Close,
     Cloud,
@@ -38,6 +40,8 @@ impl Icon {
             Icon::Chart => r#"<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>"#,
             Icon::Check => r#"<path d="M20 6 9 17l-5-5"/>"#,
             Icon::ChevronDown => r#"<path d="m6 9 6 6 6-6"/>"#,
+            Icon::ChevronLeft => r#"<path d="m15 18-6-6 6-6"/>"#,
+            Icon::ChevronRight => r#"<path d="m9 18 6-6-6-6"/>"#,
             Icon::More => {
                 r#"<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>"#
             }

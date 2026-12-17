@@ -4,13 +4,14 @@
 use crate::coach::{Coach, Mode, configured};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
-use crate::{Tab, local_week, now_ms, scroll_to_top, this_week};
+use crate::workout_tab::week_counts;
+use crate::{Tab, fmt_date, local_week, now_ms, scroll_to_top, this_week};
 use engine::catalog::{Muscle, exercise};
 use engine::change::{Change, Preview, proposed, visible};
 use engine::data::AppData;
 use engine::memory::{Decision, Speaker};
 use engine::program::Session;
-use engine::review::diff;
+use engine::review::{Headline, diff, headline};
 use engine::volume::{fmt_sets, plan_frequency};
 
 /// Messages shown; older ones stay in the archive and the backup.
@@ -476,6 +477,327 @@ fn ProposalCard(id: String, at_ms: i64, change: Result<Change, String>) -> impl 
     .into_any()
 }
 
+/// Which view of the Coach tab shows, and the dot on its tab. Provided by
+/// the shell, so a tap on the Coach tab can return to the desk.
+#[derive(Clone, Copy)]
+pub struct CoachView {
+    /// The chat view rather than the desk.
+    pub chat: RwSignal<bool>,
+    /// An answer or error arrived while another tab showed.
+    pub dot: RwSignal<bool>,
+}
+
+fn scroll_to_end() {
+    let height = document().body().map_or(0, |b| b.scroll_height());
+    window().scroll_to_with_x_and_y(0.0, f64::from(height));
+}
+
+/// "today", "yesterday", a weekday within the week, or the date.
+fn day_words(ms: i64) -> String {
+    const DAYS: [&str; 7] = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
+    let midnight = |ms: i64| {
+        let d = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(ms as f64));
+        d.set_hours(0);
+        d.set_minutes(0);
+        d.set_seconds(0);
+        d.set_milliseconds(0);
+        d.get_time()
+    };
+    let days = ((midnight(now_ms()) - midnight(ms)) / 86_400_000.0).round() as i64;
+    match days {
+        0 => "today".into(),
+        1 => "yesterday".into(),
+        2..=6 => {
+            let d = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(ms as f64));
+            DAYS[d.get_day() as usize].into()
+        }
+        _ => fmt_date(ms),
+    }
+}
+
+/// The three questions on the desk, each with what it will look at.
+fn desk_rows(send: impl Fn(Mode, String) + Copy + Send + Sync + 'static) -> impl IntoView {
+    let state = expect_context::<RwSignal<AppData>>();
+    let coach = expect_context::<Coach>();
+    let lines = Memo::new(move |_| {
+        state.with(|d| {
+            let this_week = local_week(now_ms());
+            let week = d.plan.as_ref().map_or_else(
+                || "How this week is going, and what to adjust".to_string(),
+                |_| {
+                    let (done, planned) = week_counts(d, this_week);
+                    format!("{done} of {planned} sessions done")
+                },
+            );
+            let last = d
+                .logs
+                .iter()
+                .max_by_key(|w| w.started_ms)
+                .map(|w| format!("{}, {}", w.session_name, day_words(w.started_ms)));
+            // The session Today puts first.
+            let next = {
+                let sessions = d.sessions_now(this_week);
+                let i = if d
+                    .week_plan_now(this_week)
+                    .is_some_and(|w| !w.sessions.is_empty())
+                {
+                    0
+                } else {
+                    d.next_session.min(sessions.len().saturating_sub(1))
+                };
+                sessions
+                    .get(i)
+                    .map(|s| format!("{}, your next session", s.name))
+            };
+            (week, last, next)
+        })
+    });
+    let row = move |title: &'static str,
+                    line: Signal<String>,
+                    off: Signal<bool>,
+                    mode: Mode,
+                    text: &'static str| {
+        view! {
+            <li>
+                <button
+                    class="job"
+                    disabled=move || coach.busy.get() || off.get()
+                    on:click=move |_| send(mode, text.into())
+                >
+                    <span class="job-text">
+                        <b>{title}</b>
+                        <span class="muted">{move || line.get()}</span>
+                    </span>
+                    <Svg icon=Icon::ChevronRight />
+                </button>
+            </li>
+        }
+    };
+    view! {
+        <ul class="jobs">
+            {row(
+                "Weekly check-in",
+                Signal::derive(move || lines.with(|l| l.0.clone())),
+                Signal::derive(|| false),
+                Mode::Checkin,
+                "Give me my weekly check-in.",
+            )}
+            {row(
+                "Review my last workout",
+                Signal::derive(move || {
+                    lines.with(|l| l.1.clone().unwrap_or_else(|| "Log a workout first".into()))
+                }),
+                Signal::derive(move || lines.with(|l| l.1.is_none())),
+                Mode::Review,
+                "Review my last workout.",
+            )}
+            {row(
+                "Why these weights?",
+                Signal::derive(move || {
+                    lines.with(|l| l.2.clone().unwrap_or_else(|| "Set up your plan first".into()))
+                }),
+                Signal::derive(move || lines.with(|l| l.2.is_none())),
+                Mode::Chat,
+                "Why these weights for my next session?",
+            )}
+        </ul>
+    }
+}
+
+/// The big line of the Tag: a number that moves, or the change in words.
+fn headline_view(h: Headline) -> AnyView {
+    match h {
+        Headline::Moves {
+            before,
+            after,
+            unit,
+        } => view! {
+            <p class="tag-num big">
+                <span aria-hidden="true">{format!("{before} → {after}")}</span>
+                <small aria-hidden="true">{unit}</small>
+                <span class="sr-only">{format!("{after} {unit}, was {before}")}</span>
+            </p>
+        }
+        .into_any(),
+        Headline::Words(w) => view! { <p class="tag-words big">{w}</p> }.into_any(),
+    }
+}
+
+/// The desk's Tag: the newest proposal while it waits, or while it can be
+/// undone. Older proposals never come back to it.
+#[component]
+fn DeskTag() -> impl IntoView {
+    let state = expect_context::<RwSignal<AppData>>();
+    let tab = expect_context::<RwSignal<Tab>>();
+    let review = expect_context::<Review>();
+    let newest = Memo::new(move |_| {
+        state.with(|d| {
+            d.coach
+                .chat
+                .iter()
+                .rev()
+                .filter(|m| m.from == Speaker::Coach)
+                .find_map(|m| proposed(&m.text).map(|c| (m.id.clone(), m.at_ms, c)))
+        })
+    });
+    move || {
+        let (id, at_ms, Ok(change)) = newest.get()? else {
+            return None;
+        };
+        let week = this_week();
+        let decision = state.with(|d| d.coach.decision(&id));
+        let (label, target) = place(&change);
+        match decision {
+            Decision::Waiting | Decision::Dismissed if decision == Decision::Waiting => {
+                let (p, h) = state.with(|d| {
+                    let p = d.preview(&change, week).ok()?;
+                    let h = headline(&change, &p, &d.settings);
+                    Some((p, h))
+                })?;
+                if blocked(&change, at_ms, &p).is_some() {
+                    return None;
+                }
+                let title = change.title();
+                let open = move |_| {
+                    review.picked.set(Some(Picked {
+                        id: id.clone(),
+                        at_ms,
+                        change: change.clone(),
+                    }));
+                    review.open.set(true);
+                };
+                Some(
+                    view! {
+                        <section class="tag">
+                            <h2>{title}</h2>
+                            {headline_view(h)}
+                            <p class="tag-sub">{p.summary}</p>
+                            <button class="primary" on:click=open>"Review change"</button>
+                        </section>
+                    }
+                    .into_any(),
+                )
+            }
+            Decision::Applied => {
+                // What the change did, measured from before it: Undo's snapshot.
+                let h = state.with(|d| {
+                    if !d.can_undo(&id) {
+                        return None;
+                    }
+                    let mut before = d.clone();
+                    before.undo_proposal(&id).ok()?;
+                    let p = before.preview(&change, week).ok()?;
+                    Some(headline(&change, &p, &before.settings))
+                })?;
+                let undo = move |_| {
+                    state.update(|d| {
+                        let _ = d.undo_proposal(&id);
+                    })
+                };
+                Some(
+                    view! {
+                        <section class="tag">
+                            <h2>"Applied"</h2>
+                            {headline_view(h)}
+                            <p class="tag-sub" role="status">{format!("See it on {label}.")}</p>
+                            <div class="tag-do">
+                                <button class="primary" on:click=move |_| {
+                                    tab.set(target);
+                                    scroll_to_top();
+                                }>{format!("Open {label}")}</button>
+                                <button on:click=undo>"Undo"</button>
+                            </div>
+                        </section>
+                    }
+                    .into_any(),
+                )
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The last question and the start of its answer, or the step the coach is
+/// on, or what went wrong; the explainer before the first question.
+#[component]
+fn LastChat() -> impl IntoView {
+    let state = expect_context::<RwSignal<AppData>>();
+    let coach = expect_context::<Coach>();
+    let view_ = expect_context::<CoachView>();
+    let last = Memo::new(move |_| {
+        state.with(|d| {
+            let chat = &d.coach.chat;
+            let i = chat.iter().rposition(|m| m.from == Speaker::Athlete)?;
+            let reply = chat[i + 1..]
+                .iter()
+                .find(|m| m.from == Speaker::Coach)
+                .map(|m| visible(&m.text));
+            Some((chat[i].id.clone(), chat[i].text.clone(), reply))
+        })
+    });
+    move || {
+        let Some((id, asked, reply)) = last.get() else {
+            return view! {
+                <section class="card coach-head">
+                    <div class="coach-title">
+                        <span class="badge-ico small coach-ico">
+                            <Svg icon=Icon::Message />
+                        </span>
+                        <div>
+                            <h2>"Coach"</h2>
+                            <p class="muted">
+                                "Sees your plan, workouts and past chats. Tell it when your week changes, and it suggests new sessions for you to apply."
+                            </p>
+                        </div>
+                    </div>
+                </section>
+            }
+            .into_any();
+        };
+        let error = move || {
+            coach
+                .errors
+                .with(|e| e.iter().find(|(m, _)| *m == id).map(|(_, t)| t.clone()))
+        };
+        let answer = move || {
+            if let Some(label) = coach.progress.get() {
+                return view! { <p class="said coach live">{label}</p> }.into_any();
+            }
+            if let Some(text) = error() {
+                return view! { <p class="said error">{text}</p> }.into_any();
+            }
+            match reply.clone().filter(|r| !r.is_empty()) {
+                Some(r) => view! { <p class="said coach">{r}</p> }.into_any(),
+                None if coach.busy.get() => {
+                    view! { <p class="said coach live">"Thinking…"</p> }.into_any()
+                }
+                None => ().into_any(),
+            }
+        };
+        view! {
+            <h2 class="sr-only">"Coach"</h2>
+            <section class="last">
+                <h3>"Last conversation"</h3>
+                <p class="said you">{format!("You: {asked}")}</p>
+                {answer}
+                <button class="small" on:click=move |_| view_.chat.set(true)>
+                    "Open chat"
+                    <Svg icon=Icon::ChevronRight />
+                </button>
+            </section>
+        }
+        .into_any()
+    }
+}
+
 /// Asks for the access code. Shared by the Coach tab and Settings.
 #[component]
 pub fn CodeForm() -> impl IntoView {
@@ -534,9 +856,12 @@ pub fn CoachTab() -> impl IntoView {
     provide_context(review);
     let question = RwSignal::new(String::new());
     let field = NodeRef::<Textarea>::new();
-    let has_logs = Memo::new(move |_| state.with(|d| !d.logs.is_empty()));
+    let view = expect_context::<CoachView>();
     let send = move |mode: Mode, text: String| {
         coach.ask(mode, &text, state);
+        if !view.chat.get_untracked() {
+            view.chat.set(true);
+        }
         if mode == Mode::Chat {
             question.set(String::new());
             if let Some(el) = field.get() {
@@ -551,7 +876,6 @@ pub fn CoachTab() -> impl IntoView {
             chat[chat.len().saturating_sub(SHOWN)..].to_vec()
         })
     });
-    let has_plan = Memo::new(move |_| state.with(|d| d.plan.is_some()));
     // Saved messages re-render when the chat changes, not on every streamed word.
     let chat = move || {
         let errors = coach.errors.get();
@@ -600,48 +924,19 @@ pub fn CoachTab() -> impl IntoView {
         })
     };
 
-    view! {
-        <Show when=move || coach.code.get().is_some() fallback=|| view! { <CodeForm /> }>
-            <section class="card coach-head">
-                <div class="coach-title">
-                    <span class="badge-ico small coach-ico">
-                        <Svg icon=Icon::Message />
-                    </span>
-                    <div>
-                        <h2>"Coach"</h2>
-                        <p class="muted">
-                            "Sees your plan, workouts and past chats. Tell it when your week changes, and it suggests new sessions for you to apply."
-                        </p>
-                    </div>
-                </div>
-                <div class="row">
-                    <button
-                        class="small"
-                        disabled=move || coach.busy.get()
-                        on:click=move |_| send(Mode::Checkin, "Give me my weekly check-in.".into())
-                    >
-                        "Weekly check-in"
-                    </button>
-                    <button
-                        class="small"
-                        disabled=move || coach.busy.get() || !has_logs.get()
-                        on:click=move |_| send(Mode::Review, "Review my last workout.".into())
-                    >
-                        "Review my last workout"
-                    </button>
-                    <button
-                        class="small"
-                        disabled=move || coach.busy.get() || !has_plan.get()
-                        on:click=move |_| send(Mode::Chat, "Why these weights for my next session?".into())
-                    >
-                        "Why these weights?"
-                    </button>
-                </div>
-            </section>
-            <div class="chat" role="log" aria-live="polite" aria-busy=move || coach.busy.get().to_string()>
-                {chat}
-                {streaming}
-            </div>
+    // The chat view opens scrolled to the end, and follows each new message.
+    Effect::new(move |_| {
+        if !view.chat.get() {
+            return;
+        }
+        saved.track();
+        coach.progress.track();
+        coach.pending.track();
+        coach.errors.track();
+        request_animation_frame(scroll_to_end);
+    });
+    let ask_form = move || {
+        view! {
             <form
                 class="ask"
                 on:submit=move |ev| {
@@ -658,6 +953,7 @@ pub fn CoachTab() -> impl IntoView {
                     maxlength="2000"
                     placeholder="Ask, or tell the coach how your week looks…"
                     node_ref=field
+                    prop:value=move || question.get_untracked()
                     on:input:target=move |ev| question.set(ev.target().value())
                 ></textarea>
                 <button
@@ -671,11 +967,47 @@ pub fn CoachTab() -> impl IntoView {
             <p class="muted fine">
                 "Your question, plan and recent workouts go to the coach service (DeepInfra) to answer. Not medical advice."
             </p>
-            <div class="coach-foot">
-                <button class="small" on:click=move |_| coach.forget_code()>
-                    "Forget access code"
+        }
+    };
+    let chat_view = move || {
+        view! {
+            <div class="chat-top">
+                <button class="small back" on:click=move |_| {
+                    view.chat.set(false);
+                    scroll_to_top();
+                }>
+                    <Svg icon=Icon::ChevronLeft />
+                    "Coach"
                 </button>
+                <h2>"Chat"</h2>
             </div>
+            <div class="chat" role="log" aria-live="polite" aria-busy=move || coach.busy.get().to_string()>
+                {chat}
+                {streaming}
+            </div>
+            {ask_form()}
+        }
+    };
+    let desk_view = move || {
+        view! {
+            <div class="desk">
+                <DeskTag />
+                <h3 class="desk-head">"Ask the coach"</h3>
+                {desk_rows(send)}
+                {ask_form()}
+                <LastChat />
+                <div class="coach-foot">
+                    <button class="small" on:click=move |_| coach.forget_code()>
+                        "Forget access code"
+                    </button>
+                </div>
+            </div>
+        }
+    };
+
+    view! {
+        <Show when=move || coach.code.get().is_some() fallback=|| view! { <CodeForm /> }>
+            {move || if view.chat.get() { chat_view().into_any() } else { desk_view().into_any() }}
             <Sheet open=review.open title="Review change" class="review">
                 <ReviewBody />
             </Sheet>

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, open, tab, settings, makePlan, startSession, logSet, stored } from './helpers.js';
-import { CODE, fakeCoach, saveCode, ask } from './fake-server.js';
+import { CODE, fakeCoach, saveCode, ask, openChat } from './fake-server.js';
 
 // Routed requests skip the service worker (see coach.spec.js).
 test.use({ serviceWorkers: 'block' });
@@ -74,6 +74,7 @@ test('the chat survives a reload and still goes out as history', async ({ page }
   await expect(page.locator('.bubble.coach')).toHaveText('Good work.');
   await page.reload();
   await tab(page, 'Coach');
+  await openChat(page);
   await expect(page.locator('.bubble.user')).toHaveText('Why 3 sets?');
   await expect(page.locator('.bubble.coach')).toHaveText('Good work.');
   await ask(page, 'And squats?');

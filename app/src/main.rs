@@ -257,6 +257,20 @@ fn App() -> impl IntoView {
     Effect::new(move |_| fx::keep_awake(active.get()));
     let coach = coach::Coach::new();
     provide_context(coach);
+    let coach_view = coach_tab::CoachView {
+        chat: RwSignal::new(false),
+        dot: RwSignal::new(false),
+    };
+    provide_context(coach_view);
+    // An answer or error that arrives while another tab shows puts a dot on
+    // the Coach tab until it is opened.
+    Effect::new(move |was_busy: Option<bool>| {
+        let busy = coach.busy.get();
+        if was_busy == Some(true) && !busy && tab.get_untracked() != Tab::Coach {
+            coach_view.dot.set(true);
+        }
+        busy
+    });
     // Cloud backup: pull and merge at start and whenever a code is saved, back
     // up shortly after changes, and right away when the app goes to the background.
     Effect::new(move |_| {
@@ -319,16 +333,30 @@ fn App() -> impl IntoView {
                             class:active=move || tab.get() == t
                             aria-current=move || (tab.get() == t).then_some("page")
                             on:click=move |_| {
+                                // The Coach tab opens on the desk, also when
+                                // tapped while it shows the chat.
+                                if t == Tab::Coach {
+                                    coach_view.chat.set(false);
+                                    coach_view.dot.set(false);
+                                }
                                 if tab.get_untracked() != t {
                                     tab.set(t);
+                                    scroll_to_top();
+                                } else if t == Tab::Coach {
                                     scroll_to_top();
                                 }
                             }
                         >
                             <span class="tab-ico">
                                 <Svg icon />
+                                <Show when=move || t == Tab::Coach && coach_view.dot.get()>
+                                    <span class="dot" aria-hidden="true"></span>
+                                </Show>
                             </span>
                             <span class="tab-label">{label}</span>
+                            <Show when=move || t == Tab::Coach && coach_view.dot.get()>
+                                <span class="sr-only">" new answer"</span>
+                            </Show>
                         </button>
                     }
                 })

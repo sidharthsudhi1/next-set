@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, open, tab, makePlan, startSession, logSet, stored, seed, DAY } from './helpers.js';
-import { sse, fakeCoach, saveCode, ask } from './fake-server.js';
+import { sse, fakeCoach, saveCode, ask, openChat } from './fake-server.js';
 
 // Playwright cannot route requests that pass through a service worker.
 test.use({ serviceWorkers: 'block' });
@@ -139,6 +139,7 @@ test('plan changes, swaps and a deload are applied the same way', async ({ page 
   // Earlier proposals now show they were applied, with no second Review.
   // Only the newest can be undone.
   await tab(page, 'Coach');
+  await openChat(page);
   await expect(page.locator('section.card.proposal .applied')).toHaveCount(3);
   await expect(page.locator('section.card.proposal').getByRole('button', { name: 'Review' })).toHaveCount(0);
   await expect(page.locator('section.card.proposal').getByRole('button', { name: 'Undo' })).toHaveCount(1);
@@ -200,6 +201,7 @@ test('Undo puts the plan back as it was, until anything else changes it', async 
   await expect(card(page).getByRole('button', { name: 'Undo' })).toBeVisible();
   await makePlan(page, { minutes: 75 });
   await tab(page, 'Coach');
+  await openChat(page);
   await expect(card(page).locator('.applied')).toBeVisible();
   await expect(card(page).getByRole('button', { name: 'Undo' })).toHaveCount(0);
 });
@@ -218,6 +220,9 @@ test('a change the app cannot make is explained, and an old week change has laps
   ];
   await seed(page, saved);
   await saveCode(page);
+  // A lapsed change gets no Tag on the desk.
+  await expect(page.locator('section.tag')).toHaveCount(0);
+  await openChat(page);
   await expect(card(page)).toContainText('This was for an earlier week.');
   await expect(card(page).getByRole('button', { name: 'Review' })).toHaveCount(0);
 
