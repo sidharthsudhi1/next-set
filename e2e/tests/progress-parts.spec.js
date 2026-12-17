@@ -138,7 +138,7 @@ test('bodyweight and measurements: add, check, chart and delete', async ({ page 
   await expect(page.getByRole('alert')).toHaveText('Enter your bodyweight in kg, like 80.5.');
   await value.fill('80.5');
   await add.click();
-  await expect(page.locator('.form-error')).toBeEmpty();
+  await expect(page.locator('form .form-error')).toBeEmpty();
   await expect(value).toHaveValue('');
   await value.fill('80,0');
   await add.click();
@@ -165,4 +165,35 @@ test('bodyweight and measurements: add, check, chart and delete', async ({ page 
     ['bodyweight', 80, true],
     ['waist', 84, false],
   ]);
+});
+
+test('about you: sex and year of birth are kept for first guesses at weights', async ({ page }) => {
+  await open(page);
+  await tab(page, 'Progress');
+  await part(page, 'Body');
+  const about = page.locator('section.about-you');
+  await expect(about.locator('h2')).toHaveText('About you');
+  const sex = about.getByLabel('Sex');
+  await expect(sex.locator('option')).toHaveText(['Not set', 'Male', 'Female']);
+  await sex.selectOption('Female');
+  const born = about.getByLabel('Year of birth');
+  await born.fill('19');
+  await born.blur();
+  await expect(about.locator('.form-error')).toHaveText('Enter the year you were born, like 1990.');
+  await born.fill('1990');
+  await born.blur();
+  await expect(about.locator('.form-error')).toBeEmpty();
+  let saved = (await stored(page)).settings;
+  expect([saved.sex, saved.born]).toEqual(['Female', 1990]);
+
+  await page.reload();
+  await tab(page, 'Progress');
+  await part(page, 'Body');
+  await expect(sex).toHaveValue('Female');
+  await expect(born).toHaveValue('1990');
+  await sex.selectOption('Not set');
+  await born.fill('');
+  await born.blur();
+  saved = (await stored(page)).settings;
+  expect([saved.sex, saved.born]).toEqual([undefined, undefined]);
 });

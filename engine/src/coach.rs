@@ -11,6 +11,7 @@ use crate::log::{
 };
 use crate::program::{Goal, PlannedExercise, Session, Split, fmt_rest};
 use crate::progression::next_target;
+use crate::standards::Athlete;
 use crate::volume::{fmt_sets, logged_volume, sets};
 use std::fmt::Write;
 
@@ -68,17 +69,23 @@ fn feel(f: Feel) -> &'static str {
     }
 }
 
-fn session_lines(out: &mut String, session: &Session, d: &AppData, label: &str) {
+fn session_lines(out: &mut String, session: &Session, d: &AppData, athlete: &Athlete, label: &str) {
     let _ = writeln!(out, "{}{label}:", session.name);
     for pe in &session.exercises {
-        let target = next_target(pe, &d.logs).describe(pe);
+        let target = next_target(pe, &d.logs, athlete).describe(pe);
         let _ = writeln!(out, "- {}: {} [{target}]", name(&pe.exercise_id), dose(pe));
     }
 }
 
 /// What is done and what is left this week, and the sessions if the coach
 /// changed them.
-fn this_week(out: &mut String, d: &AppData, week: Week, date: &dyn Fn(i64) -> String) {
+fn this_week(
+    out: &mut String,
+    d: &AppData,
+    athlete: &Athlete,
+    week: Week,
+    date: &dyn Fn(i64) -> String,
+) {
     out.push_str("\n## This week (since Monday)\n");
     let done: Vec<String> = d
         .logs
@@ -100,7 +107,7 @@ fn this_week(out: &mut String, d: &AppData, week: Week, date: &dyn Fn(i64) -> St
             out.push_str("None, this week's sessions are done.\n");
         }
         for session in &left {
-            session_lines(out, session, d, "");
+            session_lines(out, session, d, athlete, "");
         }
     } else if left.is_empty() {
         out.push_str("Left in the usual plan: none, this week's sessions are done.\n");
@@ -320,6 +327,7 @@ pub(crate) fn body(out: &mut String, d: &AppData, date: &dyn Fn(i64) -> String) 
 /// The athlete's data for the coach. `week` is this local week, and `date`
 /// formats a timestamp in local time.
 pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> String) -> String {
+    let athlete = d.athlete(now_ms);
     let mut out = String::new();
     header(&mut out, d, now_ms, week, date);
     let mut notes = d.coach.live_notes().peekable();
@@ -341,12 +349,12 @@ pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> Strin
                 } else {
                     ""
                 };
-                session_lines(&mut out, session, d, next);
+                session_lines(&mut out, session, d, &athlete, next);
             }
             for w in &plan.warnings {
                 let _ = writeln!(out, "Plan warning: {w}");
             }
-            this_week(&mut out, d, week, date);
+            this_week(&mut out, d, &athlete, week, date);
             swap_options(&mut out, d);
         }
     }

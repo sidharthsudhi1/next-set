@@ -322,6 +322,42 @@ test.describe('auto progression', () => {
     );
   });
 
+  test('with bodyweight, sex and age, a first attempt starts from a guess', async ({ page }) => {
+    await tab(page, 'Progress');
+    await page.getByRole('button', { name: 'Body', exact: true }).click();
+    await page.getByLabel('Value in kg').fill('80');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    const about = page.locator('section.about-you');
+    await about.getByLabel('Sex').selectOption('Male');
+    await about.getByLabel('Year of birth').fill(String(new Date().getFullYear() - 30));
+    await about.getByLabel('Year of birth').blur();
+    // Bench for a man of 80 kg aged 30: 55 kg once at the Beginner standard,
+    // so 37.5 kg for 10 with 3 reps to spare.
+    await startSession(page, 'Upper A');
+    await expect(page.getByLabel('Weight in kg').first()).toHaveValue('37.5');
+    await expect(page.getByLabel('Reps', { exact: true }).first()).toHaveValue('10');
+    await expect(page.locator('section.wk-tag .tag-num')).toHaveText('37.5 kg × 10');
+    await expect(why(page)).toHaveText(
+      'First try, from your bodyweight, sex and age. Adjust after set 1.',
+    );
+    await expect(page.locator('.load-note')).toHaveText('Total weight, bar included.');
+  });
+
+  test('a new lift starts from a guess off a similar one already logged', async ({ page }) => {
+    await startSession(page, 'Upper A');
+    for (let i = 0; i < 3; i++) await logSet(page, i, { kg: 80, reps: 8, rir: 2 });
+    await page.getByRole('button', { name: 'Finish workout' }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    // Upper B opens with the incline dumbbell press, never done before.
+    await startSession(page, 'Upper B');
+    await expect(page.getByLabel('Weight in kg').first()).toHaveValue('28');
+    await expect(page.locator('section.wk-tag .tag-num')).toHaveText('28 kg × 10');
+    await expect(why(page)).toHaveText(
+      'First try, from your Bench Press. Adjust after set 1.',
+    );
+    await expect(page.locator('.load-note')).toHaveText('Weight of one dumbbell.');
+  });
+
   test('every set at the top of the range adds weight next time', async ({ page }) => {
     await startSession(page, 'Upper A');
     for (let i = 0; i < 3; i++) await logSet(page, i, { kg: 60, reps: 10, rir: 2 });

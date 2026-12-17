@@ -78,8 +78,8 @@ pub fn block_label(d: &AppData) -> Option<String> {
 }
 
 /// The next target, lightened in a deload week as the workout will be.
-fn target(pe: &PlannedExercise, logs: &[WorkoutLog], deload: bool) -> engine::progression::Target {
-    let mut t = next_target(pe, logs);
+fn target(pe: &PlannedExercise, d: &AppData, deload: bool) -> engine::progression::Target {
+    let mut t = next_target(pe, &d.logs, &d.athlete(now_ms()));
     if deload {
         t.weight_kg = deload_kg(t.weight_kg, &pe.exercise_id);
     }
@@ -87,8 +87,8 @@ fn target(pe: &PlannedExercise, logs: &[WorkoutLog], deload: bool) -> engine::pr
 }
 
 /// "3 × 9 · 60 kg" from the progression target, or "3 × 6–10" before any history.
-fn preview_dose(pe: &PlannedExercise, logs: &[WorkoutLog], deload: bool) -> String {
-    let t = target(pe, logs, deload);
+fn preview_dose(pe: &PlannedExercise, d: &AppData, deload: bool) -> String {
+    let t = target(pe, d, deload);
     match t.step {
         Step::Start => format!("{} × {}–{}", pe.sets, pe.rep_min, pe.rep_max),
         _ if t.weight_kg > 0.0 => format!("{} × {} · {} kg", pe.sets, t.reps, fmt_kg(t.weight_kg)),
@@ -98,12 +98,8 @@ fn preview_dose(pe: &PlannedExercise, logs: &[WorkoutLog], deload: bool) -> Stri
 
 /// The Tag's number for an exercise: "62.5 kg × 8", "12 reps", or "6–10 reps"
 /// before any history. Returns the number, its unit, and the reps for loaded lifts.
-fn headline(
-    pe: &PlannedExercise,
-    logs: &[WorkoutLog],
-    deload: bool,
-) -> (String, &'static str, Option<u8>) {
-    let t = target(pe, logs, deload);
+fn headline(pe: &PlannedExercise, d: &AppData, deload: bool) -> (String, &'static str, Option<u8>) {
+    let t = target(pe, d, deload);
     match t.step {
         Step::Start => (format!("{}–{}", pe.rep_min, pe.rep_max), "reps", None),
         _ if t.weight_kg > 0.0 => (fmt_kg(t.weight_kg), "kg", Some(t.reps)),
@@ -411,14 +407,14 @@ fn SessionPicker() -> impl IntoView {
                                         {ex.map_or("Unknown exercise", |e| e.name)}
                                         <small>{ex.map(|e| e.primary.name())}</small>
                                     </span>
-                                    <span class="muted">{preview_dose(pe, &d.logs, deload)}</span>
+                                    <span class="muted">{preview_dose(pe, d, deload)}</span>
                                 </li>
                             }
                         })
                         .collect_view();
                     // The Tag leads with the session's first lift: the one to warm up for.
                     let tag = s.exercises.first().map(|pe| {
-                        let (big, unit, reps) = headline(pe, &d.logs, deload);
+                        let (big, unit, reps) = headline(pe, d, deload);
                         view! {
                             <p class="tag-num">
                                 {big}
@@ -903,7 +899,8 @@ fn WorkoutTag(
                         if w.deload {
                             "Deload week: lighter, so fatigue drops.".to_string()
                         } else {
-                            next_target(&e.planned, &d.logs).reason(&e.planned)
+                            next_target(&e.planned, &d.logs, &d.athlete(w.started_ms))
+                                .reason(&e.planned)
                         }
                     })
                     .collect()
@@ -1193,9 +1190,11 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        let first_time = planned
-            .as_ref()
-            .is_some_and(|p| next_target(p, &d.logs).step == Step::Start);
+        let first_time = planned.as_ref().is_some_and(|p| {
+            next_target(p, &d.logs, &d.athlete(now_ms()))
+                .step
+                .first_time()
+        });
         (planned, previous, first_time)
     });
     let Some(planned) = planned else {
@@ -1205,6 +1204,10 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
     let ex = exercise(&planned.exercise_id);
     let name = ex.map_or("Unknown exercise", |e| e.name);
     let muscle = ex.map(|e| view! { <span class="ex-muscle">{e.primary.name()}</span> });
+    // What the weight means: per dumbbell, bar included, or the stack.
+    let load = ex
+        .and_then(|e| e.load().note())
+        .map(|n| view! { <p class="load-note">{n}</p> });
     let why = format!(
         "{} sets of {}–{} reps. Stop each set with {}–{} reps left, meaning you could still have done that many more. Rest {} between sets.",
         planned.sets,
@@ -1294,6 +1297,7 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
                 "How to do it"
             </button>
         </div>
+        {load}
         <div class="set head">
             <span>"Set"</span>
             <span>"Previous"</span>

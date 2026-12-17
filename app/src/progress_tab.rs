@@ -16,6 +16,7 @@ use engine::log::{
     HistoryEntry, RECORD_REPS, WorkoutLog, best_for_reps, exercise_history, fmt_kg, fmt_set,
     logged_exercise_ids, sets_done, volume_kg, week_streak,
 };
+use engine::standards::Sex;
 use engine::volume::{fmt_sets, logged_volume, sets};
 use leptos::prelude::*;
 use wasm_bindgen::JsValue;
@@ -926,6 +927,74 @@ fn Body() -> impl IntoView {
             </button>
         </form>
         {cards}
+        <AboutYou />
+    }
+}
+
+/// Sex and year of birth: with the latest weigh-in they give a first weight
+/// to try on a lift never done before. Saved as soon as they change.
+#[component]
+fn AboutYou() -> impl IntoView {
+    let state = expect_context::<RwSignal<AppData>>();
+    let born = RwSignal::new(
+        state.with_untracked(|d| d.settings.born.map(|y| y.to_string()).unwrap_or_default()),
+    );
+    let error = RwSignal::new(None::<&'static str>);
+    let save_born = move |_| {
+        let text = born.get_untracked();
+        let text = text.trim();
+        let year = js_sys::Date::new_0().get_full_year();
+        let likely = year.saturating_sub(100)..=year.saturating_sub(10);
+        match text.parse::<u16>() {
+            _ if text.is_empty() => {
+                state.update(|d| d.settings.born = None);
+                error.set(None);
+            }
+            Ok(y) if likely.contains(&u32::from(y)) => {
+                state.update(|d| d.settings.born = Some(y));
+                error.set(None);
+            }
+            _ => error.set(Some("Enter the year you were born, like 1990.")),
+        }
+    };
+    view! {
+        <section class="card body-form about-you">
+            <h2>"About you"</h2>
+            <p class="muted">
+                "With your latest bodyweight, these give a first weight to try on lifts you haven't done yet."
+            </p>
+            <div class="row">
+                <label>
+                    "Sex"
+                    <select
+                        prop:value=move || state.with(|d| d.settings.sex.map_or("", Sex::name))
+                        on:change:target=move |ev| {
+                            let sex = Sex::ALL.into_iter().find(|s| s.name() == ev.target().value());
+                            state.update(|d| d.settings.sex = sex);
+                        }
+                    >
+                        <option value="">"Not set"</option>
+                        {Sex::ALL
+                            .into_iter()
+                            .map(|s| view! { <option value=s.name()>{s.name()}</option> })
+                            .collect_view()}
+                    </select>
+                </label>
+                <label>
+                    "Year of birth"
+                    <input
+                        type="text"
+                        inputmode="numeric"
+                        autocomplete="bday-year"
+                        maxlength="4"
+                        prop:value=move || born.get()
+                        on:input:target=move |ev| born.set(ev.target().value())
+                        on:change=save_born
+                    />
+                </label>
+            </div>
+            <p class="form-error" aria-live="polite">{move || error.get()}</p>
+        </section>
     }
 }
 

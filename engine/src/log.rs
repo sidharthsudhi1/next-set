@@ -3,6 +3,7 @@
 use crate::block::{deload_dose, deload_kg};
 use crate::program::{PlannedExercise, Session};
 use crate::progression::next_target;
+use crate::standards::Athlete;
 use serde::{Deserialize, Serialize};
 
 /// What a set is for. Only normal and failure sets steer progression;
@@ -158,8 +159,13 @@ impl Readiness {
     }
 }
 
-fn fresh_sets(pe: &PlannedExercise, history: &[WorkoutLog], count: u8) -> Vec<SetLog> {
-    let t = next_target(pe, history);
+fn fresh_sets(
+    pe: &PlannedExercise,
+    history: &[WorkoutLog],
+    athlete: &Athlete,
+    count: u8,
+) -> Vec<SetLog> {
+    let t = next_target(pe, history, athlete);
     vec![
         SetLog {
             weight_kg: t.weight_kg,
@@ -179,6 +185,7 @@ impl WorkoutLog {
         session: &Session,
         session_index: usize,
         history: &[WorkoutLog],
+        athlete: &Athlete,
         now_ms: i64,
         readiness: Option<Readiness>,
         deload: bool,
@@ -191,7 +198,7 @@ impl WorkoutLog {
                 if let Some(r) = readiness.filter(|_| !deload) {
                     planned.sets = r.sets(pe.sets);
                 }
-                let mut sets = fresh_sets(&planned, history, planned.sets);
+                let mut sets = fresh_sets(&planned, history, athlete, planned.sets);
                 if deload {
                     for s in &mut sets {
                         s.weight_kg = deload_kg(s.weight_kg, &pe.exercise_id);
@@ -220,7 +227,13 @@ impl WorkoutLog {
 
     /// Swaps exercise `ei` for `exercise_id` with the same sets and reps,
     /// starting again from that exercise's own target.
-    pub fn swap(&mut self, ei: usize, exercise_id: &str, history: &[WorkoutLog]) {
+    pub fn swap(
+        &mut self,
+        ei: usize,
+        exercise_id: &str,
+        history: &[WorkoutLog],
+        athlete: &Athlete,
+    ) {
         if let Some(e) = self.exercises.get_mut(ei) {
             let plan_id = e
                 .swapped_from
@@ -229,7 +242,7 @@ impl WorkoutLog {
             e.swapped_from = (plan_id != exercise_id).then_some(plan_id);
             e.planned.exercise_id = exercise_id.to_string();
             let count = e.sets.len().clamp(1, usize::from(u8::MAX)) as u8;
-            e.sets = fresh_sets(&e.planned, history, count);
+            e.sets = fresh_sets(&e.planned, history, athlete, count);
         }
     }
 
@@ -621,14 +634,14 @@ mod tests {
         assert_eq!(w.exercises[0].planned.exercise_id, "db-curl");
         w.move_exercise(0, 5);
         assert_eq!(w.exercises[0].planned.exercise_id, "db-curl");
-        w.swap(0, "cable-curl", &[]);
+        w.swap(0, "cable-curl", &[], &Athlete::default());
         assert_eq!(w.exercises[0].planned.exercise_id, "cable-curl");
         assert_eq!(w.exercises[0].swapped_from.as_deref(), Some("db-curl"));
-        w.swap(0, "barbell-curl", &[]);
+        w.swap(0, "barbell-curl", &[], &Athlete::default());
         assert_eq!(w.exercises[0].swapped_from.as_deref(), Some("db-curl"));
-        w.swap(0, "db-curl", &[]);
+        w.swap(0, "db-curl", &[], &Athlete::default());
         assert_eq!(w.exercises[0].swapped_from, None);
-        w.swap(0, "cable-curl", &[]);
+        w.swap(0, "cable-curl", &[], &Athlete::default());
         // A first attempt: no weight yet, reps at the bottom of the range.
         assert_eq!(
             (

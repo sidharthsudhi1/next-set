@@ -6,6 +6,8 @@
 
 use crate::data::{AppData, Week};
 use crate::program::{Settings, generate};
+use crate::progression::next_target;
+use crate::standards::Athlete;
 
 pub const DAY: i64 = 24 * 60 * 60 * 1000;
 /// Wednesday 9 December 2026, 18:00 UTC.
@@ -76,8 +78,12 @@ pub fn train(d: &mut AppData, at_ms: i64) {
     for e in &mut active.exercises {
         let kg = first_kg(&e.planned.exercise_id);
         let reps = e.planned.rep_max.saturating_sub(2).max(e.planned.rep_min);
+        // The first time, the athlete picks their own weight over any guess.
+        let first = next_target(&e.planned, &d.logs, &Athlete::default())
+            .step
+            .first_time();
         for s in &mut e.sets {
-            if s.weight_kg == 0.0 && !e.planned.exercise_id.contains("pull-up") {
+            if first && !e.planned.exercise_id.contains("pull-up") {
                 s.weight_kg = kg;
             }
             s.reps = reps;
