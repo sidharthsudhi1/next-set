@@ -9,6 +9,7 @@ mod fx;
 mod icons;
 mod plan_tab;
 mod progress_tab;
+mod rest_alert;
 mod sheet;
 mod storage;
 mod sync;
@@ -271,6 +272,9 @@ fn App() -> impl IntoView {
     Effect::new(move |_| fx::keep_awake(active.get()));
     let coach = coach::Coach::new();
     provide_context(coach);
+    let alerts = rest_alert::RestAlerts::new(coach);
+    provide_context(alerts);
+    alerts.install(timer, active);
     let coach_view = coach_tab::CoachView {
         chat: RwSignal::new(false),
         dot: RwSignal::new(false),

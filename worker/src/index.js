@@ -4,18 +4,23 @@
 // encrypted backup (/sync). The backup is encrypted on the phone with a key
 // made from the access code, so this Worker can store it but never read it.
 // /agent runs one step of the coach's agent loop (see agent.js).
+// /rest sends the phone a push when a rest ends (see rest.js).
 //
-// Bindings: BACKUPS is the Workers KV namespace for the backup (see wrangler.toml).
+// Bindings: BACKUPS is the Workers KV namespace for the backup, REST the
+// Durable Object that times rest alerts (see wrangler.toml).
 //
 // Secrets, set with `npx wrangler secret put <NAME>` and never stored in git:
 //   DEEPINFRA_API_KEY  the DeepInfra API key
 //   COACH_CODE         access code the app sends; only you know it
+//   VAPID_PRIVATE_KEY  signs rest alerts; its public half is VAPID_PUBLIC_KEY
 
 import { AGENT_LIMITS, buildUpstream, shapeResponse, validateAgentBody } from './agent.js';
 import { LIMITS, MEMORY_SYSTEM, SYSTEM, TASKS, parseNotes } from './coach.js';
+import { REST_LIMITS, RestAlarm, validateRest } from './rest.js';
 
 // Only handlers may be exported here: the Workers runtime refuses to start
 // a Worker whose main module exports anything else.
+export { RestAlarm };
 
 const DEEPINFRA_URL = 'https://api.deepinfra.com/v1/openai/chat/completions';
 
@@ -163,12 +168,41 @@ async function agent(request, env, cors) {
   return json(shapeResponse(body, answer), 200, cors);
 }
 
+/** Rest alerts: GET the key to subscribe with, PUT an alert, DELETE it. */
+async function rest(request, env, cors) {
+  if (!env.REST || !env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
+    return json({ error: 'rest alerts are not set up on this server' }, 501, cors);
+  }
+  if (request.method === 'GET') return json({ key: env.VAPID_PUBLIC_KEY }, 200, cors);
+  const stub = env.REST.get(env.REST.idFromName('rest'));
+  if (request.method === 'DELETE') {
+    await stub.fetch('https://rest/', { method: 'DELETE' });
+    return new Response(null, { status: 204, headers: cors });
+  }
+  if (Number(request.headers.get('Content-Length') ?? 0) > REST_LIMITS.body) return json({ error: 'request too large' }, 400, cors);
+  const text = await request.text();
+  if (text.length > REST_LIMITS.body) return json({ error: 'request too large' }, 400, cors);
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return json({ error: 'request is not JSON' }, 400, cors);
+  }
+  const alert = validateRest(data);
+  if (typeof alert === 'string') return json({ error: alert }, 400, cors);
+  await stub.fetch('https://rest/', { method: 'PUT', body: JSON.stringify(alert) });
+  return new Response(null, { status: 204, headers: cors });
+}
+
 const ROUTES = {
   'POST /coach': 'coach',
   'POST /memory': 'memory',
   'POST /agent': 'agent',
   'GET /sync': 'sync',
   'PUT /sync': 'sync',
+  'GET /rest': 'rest',
+  'PUT /rest': 'rest',
+  'DELETE /rest': 'rest',
 };
 
 export default {
@@ -183,7 +217,7 @@ export default {
         status: 204,
         headers: {
           ...cors,
-          'Access-Control-Allow-Methods': 'GET, PUT, POST',
+          'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE',
           'Access-Control-Allow-Headers': 'content-type, x-coach-code',
           'Access-Control-Max-Age': '600',
         },
@@ -194,12 +228,13 @@ export default {
     if (!env.COACH_CODE || !(await sameText(request.headers.get('X-Coach-Code') ?? '', env.COACH_CODE))) {
       return json({ error: 'wrong access code' }, 401, cors);
     }
-    // Backups don't spend model tokens, so only coach, memory and agent calls count.
-    if (env.LIMITER && route !== 'sync') {
+    // Backups and rest alerts don't spend model tokens, so only coach, memory and agent calls count.
+    if (env.LIMITER && route !== 'sync' && route !== 'rest') {
       const { success } = await env.LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
       if (!success) return json({ error: 'too many requests, try again in a minute' }, 429, cors);
     }
     if (route === 'sync') return sync(request, env, cors);
+    if (route === 'rest') return rest(request, env, cors);
     if (route === 'memory') return memory(request, env, cors);
     if (route === 'agent') return agent(request, env, cors);
     const body = await readBody(request);

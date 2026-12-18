@@ -1592,12 +1592,14 @@ ul.hist li span:last-child {
   color: var(--good-text);
 }
 
-.sync-status {
+.sync-status,
+.rest-status {
   font-weight: 600;
   color: var(--good-text);
 }
 
-.sync-status.bad {
+.sync-status.bad,
+.rest-status.bad {
   color: var(--warn-text);
 }
 
@@ -3014,4 +3016,9 @@ ul.preview button.ex-open {
 
 section.lift-page .how-link {
   margin-top: 12px;
+}
+
+/* Rest alerts: asked once, at the top of a workout. */
+.rest-ask p {
+  margin: 0 0 12px;
 }

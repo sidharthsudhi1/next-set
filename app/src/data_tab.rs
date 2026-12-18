@@ -247,6 +247,7 @@ pub fn DataTab() -> impl IntoView {
 
     view! {
         <CloudBackup />
+        <crate::rest_alert::RestAlertsCard />
         <CoachNotes />
         <section class="card">
             <h2 class="card-title">

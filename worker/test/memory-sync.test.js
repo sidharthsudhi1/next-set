@@ -136,5 +136,5 @@ test('preflight allows the sync and memory methods', async () => {
     env(),
   );
   assert.equal(res.status, 204);
-  assert.equal(res.headers.get('Access-Control-Allow-Methods'), 'GET, PUT, POST');
+  assert.equal(res.headers.get('Access-Control-Allow-Methods'), 'GET, PUT, POST, DELETE');
 });
