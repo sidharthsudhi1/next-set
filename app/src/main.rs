@@ -4,6 +4,7 @@
 mod coach;
 mod coach_tab;
 mod data_tab;
+mod exercise_sheet;
 mod fx;
 mod icons;
 mod plan_tab;
@@ -254,6 +255,9 @@ fn App() -> impl IntoView {
     let tab = RwSignal::new(first_tab);
     provide_context(tab);
     provide_context(RwSignal::new(None::<workout_tab::Summary>));
+    // Any exercise, wherever it is named, opens the one exercise sheet.
+    provide_context(exercise_sheet::ExerciseSheet::new());
+    provide_context(progress_tab::LiftLink(RwSignal::new(None)));
     // A workout in progress fills the screen, also after a reload.
     let active = Memo::new(move |_| state.with(|d| d.active.is_some()));
     let open = WorkoutOpen(RwSignal::new(active.get_untracked()));
@@ -378,6 +382,7 @@ fn App() -> impl IntoView {
         <Show when=move || active.get() && open.0.get() fallback=shell>
             <workout_tab::ActiveWorkout />
         </Show>
+        <exercise_sheet::ExerciseInfo />
     }
 }
 

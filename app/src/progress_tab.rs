@@ -4,6 +4,7 @@
 //! Body: bodyweight and tape measurements.
 
 use crate::coach::{Mode, configured, new_id};
+use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{Ticker, fmt_int};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
@@ -46,6 +47,10 @@ enum Part {
     Lifts,
     Body,
 }
+
+/// A lift whose page Progress opens on next, set by the exercise sheet.
+#[derive(Clone, Copy)]
+pub struct LiftLink(pub RwSignal<Option<String>>);
 
 fn name(id: &str) -> &'static str {
     exercise(id).map_or("Unknown exercise", |e| e.name)
@@ -101,9 +106,18 @@ fn line_chart(values: &[f32], summary: String) -> Option<impl IntoView + use<>> 
 
 #[component]
 pub fn ProgressTab() -> impl IntoView {
-    let part = RwSignal::new(Part::Overview);
+    let link = expect_context::<LiftLink>();
+    let linked = link.0.get_untracked();
+    if linked.is_some() {
+        link.0.set(None);
+    }
+    let part = RwSignal::new(if linked.is_some() {
+        Part::Lifts
+    } else {
+        Part::Overview
+    });
     // The lift whose page is open in Lifts.
-    let lift = RwSignal::new(None::<String>);
+    let lift = RwSignal::new(linked);
     let editing = RwSignal::new(None::<i64>);
     let edit_open = RwSignal::new(false);
     let parts = [
@@ -709,6 +723,15 @@ fn lift_list(d: &AppData, lift: RwSignal<Option<String>>) -> impl IntoView + use
 }
 
 fn lift_page(d: &AppData, id: &str, lift: RwSignal<Option<String>>) -> impl IntoView + use<> {
+    let sheet = expect_context::<ExerciseSheet>();
+    let how = exercise(id).is_some().then(|| {
+        let id = id.to_string();
+        view! {
+            <button class="small how-link" aria-haspopup="dialog" on:click=move |_| sheet.show(&id, None)>
+                "How to do it"
+            </button>
+        }
+    });
     let entries = exercise_history(&d.logs, id);
     let maxes: Vec<f32> = entries
         .iter()
@@ -819,6 +842,7 @@ fn lift_page(d: &AppData, id: &str, lift: RwSignal<Option<String>>) -> impl Into
                     }}
                 </p>
             </div>
+            {how}
         </section>
         {chart.map(|c| view! { <section class="card">{c}</section> })}
         {records}

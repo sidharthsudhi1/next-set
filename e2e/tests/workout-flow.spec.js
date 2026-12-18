@@ -165,22 +165,27 @@ test('notes, moving and removing an exercise', async ({ page }) => {
   expect(await names()).toEqual([first[0]]);
 });
 
-test('a first-time lift shows every form cue; How to do it adds muscles, joints and a demo', async ({ page }) => {
+test('a first-time lift shows every form cue; How to do it and its name open its sheet', async ({ page }) => {
   await stubDemos(page);
   await open(page);
   await makePlan(page);
   await startSession(page, 'Upper A');
   await expect(card(page).locator('.cue-list li')).toHaveCount(3);
   await page.getByRole('button', { name: 'How to do it' }).click();
-  const how = page.getByRole('dialog', { name: 'How to do it' });
-  await expect(how.locator('li')).toHaveCount(3);
-  await expect(how.locator('li').first()).toContainText('shoulder blades');
+  const how = page.getByRole('dialog', { name: 'Bench Press' });
+  await expect(how.locator('ol.how-steps li')).toHaveCount(3);
+  await expect(how.locator('ol.how-steps li').first()).toContainText('shoulder blades');
   await expect(how.locator('.how-facts')).toContainText('Chest');
+  // The workout screen already shows the dose and target.
+  await expect(how.locator('section.ex-plan')).toHaveCount(0);
   // The chosen demo plays inside the app, and stops when the sheet closes.
   const video = how.locator('iframe[title="Bench Press demo"]');
   await expect(video).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/gMgvBspQ9lk?playsinline=1&rel=0');
   await how.getByRole('button', { name: 'Close' }).click();
   await expect(video).toHaveCount(0);
+  // The exercise's name opens the same sheet.
+  await card(page).getByRole('button', { name: 'Bench Press', exact: true }).click();
+  await expect(how.locator('ol.how-steps li')).toHaveCount(3);
 });
 
 test('the screen stays awake during a workout and may sleep after it', async ({ page }) => {

@@ -93,7 +93,7 @@ Weekly volume uses the fractional method: a set counts fully for its main muscle
 
 ## How to do each exercise
 
-Every exercise and warm-up move has written form cues and one short demo video, under How to do it. The videos are embedded from YouTube in privacy-enhanced mode (`youtube-nocookie.com`). They load only while How to do it is open, so YouTube sees nothing from the app until you open one. Nothing else in the app goes to a third party, apart from the coach if you set it up.
+Every exercise and warm-up move has written form cues and one short demo video. Tap an exercise's name anywhere in the app (the plan, Today's sessions, the workout, a lift's page in Progress) to open its sheet: the demo, how to do it, the muscles and joints it works, its dose and next target in your plan, and what you did last time. The videos are embedded from YouTube in privacy-enhanced mode (`youtube-nocookie.com`). They load only while the sheet is open, so YouTube sees nothing from the app until you open one. Nothing else in the app goes to a third party, apart from the coach if you set it up.
 
 ## AI coach
 

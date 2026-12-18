@@ -267,12 +267,12 @@ test('every workout starts with a warm-up for the day\'s lifts', async ({ page }
   await expect(warm.locator('.warm-name')).toHaveText(['Easy cardio', 'Arm circles', 'Incline push-up', 'Arm swings']);
   await expect(page.locator('section.wk-tag .tag-why')).toHaveText('Warm up first: about 8 min.');
 
-  // Each move opens How to do it, with a demo where there is one.
+  // Each move opens its sheet: the steps, and a demo where there is one.
   await warm.getByRole('button', { name: /^Arm circles/ }).click();
-  const how = page.getByRole('dialog', { name: 'How to do it' });
-  await expect(how.locator('.how-name')).toHaveText('Arm circles');
-  await expect(how.locator('li')).toHaveCount(3);
+  const how = page.getByRole('dialog', { name: 'Arm circles' });
+  await expect(how.locator('ol.how-steps li')).toHaveCount(3);
   await expect(how.locator('iframe[title="Arm circles demo"]')).toHaveCount(1);
+  await expect(how.locator('section.ex-plan, section.ex-history')).toHaveCount(0);
   await how.getByRole('button', { name: 'Close' }).click();
 
   await warm.getByRole('button', { name: 'Warm-up done' }).click();
