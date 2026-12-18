@@ -59,7 +59,7 @@ The coach also gives you encrypted cloud backup. You need three free accounts: G
 
 **1. Get a DeepInfra key.** Sign in to DeepInfra, add a payment method if asked, and create an API key. Copy it somewhere safe for step 4.
 
-**2. Let your site call your coach.** In your fork on GitHub, open the `worker` folder, then `wrangler.toml`. Click the pencil icon to edit it. On the `ALLOWED_ORIGINS` line, replace `sidharthsudhi1` with your GitHub username. Click **Commit changes**.
+**2. Let your site call your coach.** In your fork on GitHub, open the `worker` folder, then `wrangler.toml`. Click the pencil icon to edit it. On the `ALLOWED_ORIGINS` and `VAPID_SUBJECT` lines, replace `sidharthsudhi1` with your GitHub username. Click **Commit changes**.
 
 **3. Create the coach on Cloudflare.** In the Cloudflare dashboard, open **Workers & Pages**, click **Create**, and choose to import a repository. Connect your GitHub account when asked, and pick your fork. In the build settings, set **Root directory** to `worker`, then deploy. Cloudflare creates the backup storage by itself. When it finishes, copy your coach's address. It looks like `https://gym-trainer-coach.<your-name>.workers.dev`.
 
@@ -73,6 +73,8 @@ The coach also gives you encrypted cloud backup. You need three free accounts: G
 **6. Sign in on your phone.** Open your app, go to the Coach tab, and enter the same access code. It stays on the phone and is never part of a backup.
 
 Cloudflare redeploys your coach whenever your fork changes, and keeps your secrets.
+
+**7. Rest alerts (optional).** These need a key pair of your own, made with [Node.js](https://nodejs.org) on a computer. See [Coach from the terminal](#coach-from-the-terminal).
 
 ## The rules it follows
 
@@ -107,6 +109,14 @@ The coach remembers. When you mention something lasting (an injury, a schedule l
 
 Cloud backup uses the same Worker. The app encrypts all its data on the phone (AES-256-GCM, with a key made from your access code by PBKDF2 at 600,000 rounds) and stores it in Workers KV. The Worker can store it but cannot read it. The app backs up 15 seconds after a change and when it goes to the background. On a new phone, enter the same access code and everything comes back. If two phones were used apart, their workouts, notes and chats are merged; settings and plan come from whichever changed last. Keep the access code in a password manager: without it the backup cannot be opened.
 
+## Rest alerts
+
+When a rest ends, your phone alerts you with the next set, even when it's locked or another app is open. Turn alerts on in Settings, or when your first workout asks. They come from your coach server, so you need the coach (above) and signal at the gym. Without signal you still get the beep in the app. On an iPhone, alerts need iOS 16.4 or later, and you must open Next Set from its Home Screen icon. If the app is on screen as a rest ends, you get the beep and no alert.
+
+On Android, a quiet notification also shows your next set for the whole workout, or the rest and the time it ends. An iPhone can't keep a notification like that on screen, so it gets the alert alone.
+
+When you tick a set, the app asks the Worker for a push at the end of the rest. A Durable Object holds the alert, and its alarm sends it through Apple's or Google's push service when the rest ends. The alert is encrypted for your phone (RFC 8291) and signed with your server's key (VAPID, RFC 8292), so the push service can't read it. The Worker forgets the alert once it's sent. Skipping or changing the rest moves or cancels it.
+
 ## For developers
 
 ### Layout
@@ -114,7 +124,7 @@ Cloud backup uses the same Worker. The app encrypts all its data on the phone (A
 ```
 engine/   Pure Rust: exercise catalogue, plan generator, volume, workout log, backup format, coach agent
 app/      Leptos UI compiled to WebAssembly with Trunk, plus manifest, service worker, icons
-worker/   Cloudflare Worker that relays coach questions to DeepInfra, holds the coach agent's prompts and stores the encrypted backup
+worker/   Cloudflare Worker that relays coach questions to DeepInfra, holds the coach agent's prompts, stores the encrypted backup and sends rest alerts
 contract/ Requests and answers that both the engine and the Worker are tested against
 eval/     The coach eval runner, labelled messages and drafts, and a log of every run
 e2e/      Playwright browser tests
@@ -168,6 +178,7 @@ cd worker && npm install && npx wrangler login
 npx wrangler deploy                          # creates the backup storage on the first deploy
 npx wrangler secret put DEEPINFRA_API_KEY
 npx wrangler secret put COACH_CODE
+node scripts/vapid-keys.js | npx wrangler secret bulk   # rest alert keys, never shown on screen
 gh variable set COACH_URL --body https://<your-worker>.workers.dev/coach
 ```
 

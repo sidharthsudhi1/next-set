@@ -8,7 +8,7 @@ export const sse = (...pieces) =>
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, PUT, POST',
+  'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE',
   'Access-Control-Allow-Headers': 'content-type, x-coach-code',
 };
 
@@ -59,6 +59,12 @@ export async function fakeCoach(page, reply = () => ({ body: sse('Good ', 'work.
     calls.memory.push(body);
     return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ notes: notes(calls.memory.length, body) }) });
   });
+  // Rest alerts: the server's key, so the app can offer them (rest-alerts.spec.js tests them).
+  await page.route('**/rest', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"key":"BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"}' })
+      : route.fulfill({ status: 204, headers: cors }),
+  );
   await page.route('**/sync', async (route) => {
     const req = route.request();
     calls.sync.push({ method: req.method(), code: req.headers()['x-coach-code'] });

@@ -14,8 +14,13 @@ AGENT_MODEL = "deepseek-ai/DeepSeek-V4-Flash-0731"
 # CHECK_MODEL, when set, is the model for /agent's check step alone.
 MAX_TOKENS = "700"
 
+# Rest alerts are signed with your own key pair (VAPID). This is the contact
+# the push services see: your site's address or a mailto: link.
+VAPID_SUBJECT = "https://sidharthsudhi1.github.io/next-set/"
+
 # Secrets are set with `npx wrangler secret put`, never written here:
-# DEEPINFRA_API_KEY and COACH_CODE.
+# DEEPINFRA_API_KEY and COACH_CODE. The rest alert keys, VAPID_PUBLIC_KEY and
+# VAPID_PRIVATE_KEY, go in together: node scripts/vapid-keys.js | npx wrangler secret bulk
 
 # At most 60 requests a minute from one IP address: one coach turn on /agent
 # can make up to 9 model calls.
@@ -32,3 +37,14 @@ namespace_id = "5001"
 # reuse it. Keep namespace ids out of this file.
 [[kv_namespaces]]
 binding = "BACKUPS"
+
+# Rest alerts (/rest): one Durable Object holds the alert waiting and its
+# alarm sends the push when the rest ends. SQLite-backed, so it runs on the
+# Workers Free plan.
+[[durable_objects.bindings]]
+name = "REST"
+class_name = "RestAlarm"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestAlarm"]

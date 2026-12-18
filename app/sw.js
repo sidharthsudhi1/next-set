@@ -47,3 +47,38 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
 });
+
+// A rest alert from the coach server (worker/src/rest.js). iPhones take back
+// the permission when a push shows nothing, so every push shows at once. It
+// replaces the workout notification; some phones ignore `tag`, so the old one
+// is closed by hand first.
+self.addEventListener('push', (event) => {
+  let message = {};
+  try {
+    message = event.data?.json() ?? {};
+  } catch {
+    // Not JSON: show the plain alert.
+  }
+  event.waitUntil(
+    (async () => {
+      for (const n of await self.registration.getNotifications({ tag: 'workout' })) n.close();
+      await self.registration.showNotification(message.title || 'Rest over', {
+        body: message.body || '',
+        tag: 'workout',
+        renotify: true,
+        icon: new URL('icons/icon-192.png', SCOPE).href,
+      });
+    })(),
+  );
+});
+
+// A tap on a notification opens the app, back at the workout.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
+      const app = open.find((c) => c.url.startsWith(SCOPE));
+      return app ? app.focus() : self.clients.openWindow(SCOPE);
+    }),
+  );
+});

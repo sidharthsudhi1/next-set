@@ -1,6 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { LIMITS, MEMORY_SYSTEM, parseNotes } from '../src/index.js';
+import worker from '../src/index.js';
+import { LIMITS, MEMORY_SYSTEM, parseNotes } from '../src/coach.js';
 
 const SITE = 'https://sidharthsudhi1.github.io';
 
@@ -135,5 +136,5 @@ test('preflight allows the sync and memory methods', async () => {
     env(),
   );
   assert.equal(res.status, 204);
-  assert.equal(res.headers.get('Access-Control-Allow-Methods'), 'GET, PUT, POST');
+  assert.equal(res.headers.get('Access-Control-Allow-Methods'), 'GET, PUT, POST, DELETE');
 });

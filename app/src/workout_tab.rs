@@ -6,6 +6,7 @@ use crate::coach::{Coach, Mode, configured};
 use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{self, Confetti, fmt_int};
 use crate::icons::{Icon, Svg};
+use crate::rest_alert::{RestAlerts, RestAlertsAsk};
 use crate::sheet::Sheet;
 use crate::{
     RestTimer, Tab, WorkoutOpen, fmt_clock, fmt_length, local_week, now_ms, scroll_to_top,
@@ -809,6 +810,7 @@ pub fn ActiveWorkout() -> impl IntoView {
                 </div>
             </div>
             {advice.map(|a| view! { <p class="advice">{a}</p> })}
+            <RestAlertsAsk />
             <div class="ex-list">
                 <WarmUpCard warm_open moves=warm_moves />
                 {move || {
@@ -964,6 +966,20 @@ fn WorkoutTag(
             None => ().into_any(),
         },
     };
+    // The rest alert and Android panel say the next set as the Tag does.
+    let alerts = expect_context::<RestAlerts>();
+    Effect::new(move |_| {
+        let line = next_line();
+        if alerts.line.with_untracked(|l| *l != line) {
+            alerts.line.set(line);
+        }
+    });
+    // A new or changed rest sets the alert for its end.
+    Effect::new(move |_| {
+        if let Some(end) = timer.end_ms.get() {
+            alerts.rest_set(end, untrack(next_line));
+        }
+    });
     let sub = move || match shows.get() {
         Shows::Set => target.get().map(|t| t.1).unwrap_or_default(),
         Shows::Rest(_) => {
