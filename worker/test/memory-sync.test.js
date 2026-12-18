@@ -1,6 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { LIMITS, MEMORY_SYSTEM, parseNotes } from '../src/index.js';
+import worker from '../src/index.js';
+import { LIMITS, MEMORY_SYSTEM, parseNotes } from '../src/coach.js';
 
 const SITE = 'https://sidharthsudhi1.github.io';
 

@@ -1,6 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { LIMITS, SYSTEM, TASKS } from '../src/index.js';
+import worker from '../src/index.js';
+import { LIMITS, SYSTEM, TASKS } from '../src/coach.js';
 
 const SITE = 'https://sidharthsudhi1.github.io';
 const KEY = 'test-deepinfra-key';
