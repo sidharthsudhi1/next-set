@@ -38,12 +38,12 @@ the last 16 weeks, about 5% heavier each session back up to it; about 10% lighte
 bottom of the range twice in a row (ACSM 2009, Graham and Cleather 2021). Only the first, freshest \
 set's reps in reserve can hold the weight back, since lifters guess about one rep fewer than they \
 have (Halperin et al. 2022).
-- Back after 2+ weeks off a lift: the same weight, lighter past 4 weeks (Bosquet et al. 2013); then an open \
-set 1 sets the rest about 5% up or down.
+- Back after 2+ weeks off a lift: the same weight; past 4 weeks, 1.5% lighter a week past the third (2.25% \
+from 65), at most 35% (Bosquet et al. 2013); then an open set 1 sets the rest about 5% up or down.
 - Warm-up sets don't count toward volume, records or progression; drop sets count toward volume only.
 - Every workout starts with a general warm-up of about 8 minutes: 5 minutes of easy cardio, then up to \
-three full-range moves for the day's lifts, no long held stretches; warming up improved performance in 79% \
-of measures (Fradkin et al. 2010), and dynamic warm-ups help strength and power (McCrary et al. 2015).
+three full-range moves for the day's lifts, no long held stretches; warm-ups help performance, strength \
+and power (Fradkin et al. 2010, McCrary et al. 2015).
 - Rough day (two of sleep, energy and soreness poor before a session): one set fewer on each exercise, \
 same weights; poor sleep hurts repeated hard sets more than strength itself (Knowles et al. 2018).
 - Training blocks: the last week of each block is a deload with half the sets, about 10% lighter and \
@@ -486,6 +486,16 @@ mod tests {
         }
     }
 
+    /// Without the rate the model guesses it: "about 10% lighter" (eval, 20 Dec 2026).
+    #[test]
+    fn the_rules_give_the_comeback_cut() {
+        assert!(
+            RULES.contains(
+                "past 4 weeks, 1.5% lighter a week past the third (2.25% from 65), at most 35%"
+            ),
+            "{RULES}"
+        );
+    }
     #[test]
     fn empty_data_says_so() {
         let text = context(&AppData::default(), 10 * DAY_MS, week(0), &date);
