@@ -3,7 +3,8 @@
 //!
 //! Double progression steered by reps in reserve: add reps inside the planned
 //! range, add load once every set reaches the top of the range with reps to
-//! spare, and back off when the bottom of the range is missed twice in a row.
+//! spare (two steps when every set had the most planned), and back off when
+//! the bottom of the range is missed twice in a row.
 //! The first time on an exercise, a guess from a similar lift or from the
 //! strength standards for the athlete's build.
 
@@ -22,12 +23,18 @@ pub enum Step {
     AddWeight,
     /// Inside the range: same weight, one more rep.
     AddReps,
-    /// Reached the top of the range, but closer to failure than planned.
+    /// Reached the top of the range, but the first set was closer to failure
+    /// than planned.
     Hold,
     /// Missed the bottom of the range once: same weight again.
     Repeat,
     /// Missed the bottom of the range twice in a row at the same weight.
     Reduce,
+    /// Below a weight lifted in the last 16 weeks: about 5% heavier, up to it.
+    Climb,
+    /// Every set reached the top of the range with the most reps in reserve
+    /// planned: two load steps, when that is at most 10% heavier.
+    Jump,
 }
 
 /// What a first guess at a weight came from.
@@ -198,6 +205,39 @@ fn recent_sets(history: &[WorkoutLog], exercise_id: &str) -> Vec<Vec<SetLog>> {
         .collect()
 }
 
+/// How far back a weight counts as one to climb back to.
+const CLIMB_WEEKS: i64 = 16;
+
+/// The heaviest weight lifted for at least `rep_min` reps on every set at it,
+/// in the 16 weeks up to the latest session of the exercise. Deloads are left
+/// out, as in `recent_sets`.
+fn recent_best(history: &[WorkoutLog], planned: &PlannedExercise) -> f32 {
+    let sessions: Vec<(i64, Vec<SetLog>)> = history
+        .iter()
+        .filter(|w| !w.deload)
+        .filter_map(|w| {
+            let e = w
+                .exercises
+                .iter()
+                .find(|e| e.planned.exercise_id == planned.exercise_id)?;
+            let sets: Vec<SetLog> = e.sets.iter().filter(|s| s.working()).cloned().collect();
+            (!sets.is_empty()).then_some((w.started_ms, sets))
+        })
+        .collect();
+    let Some(latest) = sessions.iter().map(|(ms, _)| *ms).max() else {
+        return 0.0;
+    };
+    let window = CLIMB_WEEKS * 7 * 24 * 60 * 60 * 1000;
+    sessions
+        .iter()
+        .filter(|(ms, _)| latest - ms <= window)
+        .filter_map(|(_, sets)| {
+            let (kg, top) = top_sets(sets);
+            top.iter().all(|s| s.reps >= planned.rep_min).then_some(kg)
+        })
+        .fold(0.0, f32::max)
+}
+
 /// The heaviest weight in `sets` and the sets done at it, in order.
 fn top_sets(sets: &[SetLog]) -> (f32, Vec<&SetLog>) {
     let weight = sets.iter().map(|s| s.weight_kg).fold(0.0, f32::max);
@@ -233,13 +273,19 @@ pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog], athlete: &
     }
 
     let topped = last.iter().all(|s| s.reps >= planned.rep_max);
-    let spare = last
+    // The first set decides: later sets are tired sets, and most lifters
+    // log fewer reps in reserve than they had (Halperin et al. 2022).
+    let spare = last[0].rir.is_none_or(|r| r >= planned.rir_min);
+    let easy = last
         .iter()
-        .all(|s| s.rir.is_none_or(|r| r >= planned.rir_min));
+        .all(|s| s.rir.is_some_and(|r| r >= planned.rir_max));
     let short = |sets: &[&SetLog]| sets[0].reps < planned.rep_min;
     let inc = increment_kg(&planned.exercise_id);
+    let best = recent_best(history, planned);
 
-    let (weight_kg, reps, step) = if topped && spare {
+    let (weight_kg, reps, step) = if topped && easy && 2.0 * inc <= weight * 0.1 {
+        (weight + 2.0 * inc, planned.rep_min, Step::Jump)
+    } else if topped && spare {
         (weight + inc, planned.rep_min, Step::AddWeight)
     } else if topped {
         (weight, planned.rep_max, Step::Hold)
@@ -255,6 +301,15 @@ pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog], athlete: &
         } else {
             (weight, planned.rep_min, Step::Repeat)
         }
+    } else if weight < best && spare && last.iter().all(|s| s.reps >= planned.rep_min) {
+        // Back toward a weight lifted recently: about 5% a session, never
+        // past it, rather than a rep at a time.
+        let up = ((weight * 1.05) / inc).round() * inc;
+        (
+            up.max(weight + inc).min(best),
+            first_reps.min(planned.rep_max),
+            Step::Climb,
+        )
     } else {
         (weight, (first_reps + 1).min(planned.rep_max), Step::AddReps)
     };
@@ -263,6 +318,17 @@ pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog], athlete: &
         reps,
         step,
     }
+}
+
+const CLIMB_WHY: &str = "Back up toward a weight you lifted recently, faster than a rep at a time.";
+
+fn jump_why(planned: &PlannedExercise) -> String {
+    format!(
+        "Up {} kg: every set reached {} with {} or more reps left last time.",
+        fmt_kg(2.0 * increment_kg(&planned.exercise_id)),
+        planned.rep_max,
+        planned.rir_max
+    )
 }
 
 impl Target {
@@ -300,6 +366,8 @@ impl Target {
                 "Target: {goal}. About 10% lighter after falling short of {} twice in a row.",
                 planned.rep_min
             ),
+            Step::Climb => format!("Target: {goal}. {CLIMB_WHY}"),
+            Step::Jump => format!("Target: {goal}. {}", jump_why(planned)),
         }
     }
 
@@ -329,6 +397,8 @@ impl Target {
                 "About 10% lighter after falling short of {} twice in a row.",
                 planned.rep_min
             ),
+            Step::Climb => CLIMB_WHY.to_string(),
+            Step::Jump => jump_why(planned),
         }
     }
 }
@@ -453,6 +523,8 @@ mod tests {
             Step::Hold,
             Step::Repeat,
             Step::Reduce,
+            Step::Climb,
+            Step::Jump,
         ] {
             let t = Target {
                 weight_kg: 62.5,
@@ -475,7 +547,7 @@ mod tests {
     fn top_of_the_range_too_close_to_failure_holds() {
         let h = [session(
             "bench-press",
-            &[(60.0, 10, Some(1)), (60.0, 10, Some(0))],
+            &[(60.0, 10, Some(0)), (60.0, 10, Some(1))],
         )];
         assert_eq!(
             target(&h),
@@ -485,6 +557,59 @@ mod tests {
                 step: Step::Hold
             }
         );
+    }
+
+    #[test]
+    fn only_the_first_set_too_close_to_failure_holds() {
+        // Later sets are tired sets: a 0 there is expected, not a warning.
+        let h = [session(
+            "bench-press",
+            &[
+                (60.0, 10, Some(1)),
+                (60.0, 10, Some(0)),
+                (60.0, 10, Some(0)),
+            ],
+        )];
+        assert_eq!(target(&h).step, Step::AddWeight);
+    }
+
+    #[test]
+    fn top_of_the_range_with_the_most_reps_to_spare_adds_two_steps() {
+        let h = [session("bench-press", &[(60.0, 10, Some(3)); 3])];
+        let t = target(&h);
+        assert_eq!(
+            t,
+            Target {
+                weight_kg: 65.0,
+                reps: 6,
+                step: Step::Jump
+            }
+        );
+        assert_eq!(
+            t.describe(&planned("bench-press")),
+            "Target: 65 kg × 6. Up 5 kg: every set reached 10 with 3 or more reps left last time."
+        );
+        assert_eq!(
+            t.reason(&planned("bench-press")),
+            "Up 5 kg: every set reached 10 with 3 or more reps left last time."
+        );
+        // A blank RIR is not a logged 3: one step.
+        let h = [session(
+            "bench-press",
+            &[(60.0, 10, Some(3)), (60.0, 10, Some(3)), (60.0, 10, None)],
+        )];
+        assert_eq!(target(&h).step, Step::AddWeight);
+    }
+
+    #[test]
+    fn two_steps_only_when_that_is_at_most_10_percent() {
+        let p = planned("db-bench-press");
+        let light = [session("db-bench-press", &[(24.0, 10, Some(3)); 3])];
+        let t = next_target(&p, &light, &Athlete::default());
+        assert_eq!((t.weight_kg, t.step), (26.0, Step::AddWeight));
+        let heavy = [session("db-bench-press", &[(40.0, 10, Some(3)); 3])];
+        let t = next_target(&p, &heavy, &Athlete::default());
+        assert_eq!((t.weight_kg, t.step), (44.0, Step::Jump));
     }
 
     #[test]
@@ -763,5 +888,70 @@ mod tests {
         // Short twice at the same top weight, after lighter first sets.
         let short = session("bench-press", &[(60.0, 8, Some(3)), (80.0, 4, Some(0))]);
         assert_eq!(target(&[short.clone(), short]).step, Step::Reduce);
+    }
+
+    /// A session `weeks` weeks after the start.
+    fn at(weeks: i64, mut w: WorkoutLog) -> WorkoutLog {
+        w.started_ms = weeks * 7 * 24 * 60 * 60 * 1000;
+        w
+    }
+
+    #[test]
+    fn below_a_recent_best_the_weight_climbs_about_5_percent_a_session() {
+        let best = at(0, session("bench-press", &[(80.0, 8, Some(2)); 3]));
+        let lighter = at(1, session("bench-press", &[(72.5, 7, Some(2)); 3]));
+        let t = target(&[best.clone(), lighter]);
+        assert_eq!(
+            t,
+            Target {
+                weight_kg: 75.0,
+                reps: 7,
+                step: Step::Climb
+            }
+        );
+        assert_eq!(
+            t.describe(&planned("bench-press")),
+            "Target: 75 kg × 7. Back up toward a weight you lifted recently, faster than a rep at a time."
+        );
+        // Never past the best: 75 kg × 1.05 rounds to 80, the best itself.
+        let closer = at(2, session("bench-press", &[(75.0, 7, Some(2)); 3]));
+        let t = target(&[best.clone(), closer]);
+        assert_eq!((t.weight_kg, t.reps, t.step), (80.0, 7, Step::Climb));
+        // Back at the best, one more rep again.
+        let there = at(3, session("bench-press", &[(80.0, 7, Some(2)); 3]));
+        assert_eq!(target(&[best, there]).step, Step::AddReps);
+    }
+
+    #[test]
+    fn a_weight_never_lifted_for_the_bottom_of_the_range_is_no_best() {
+        // 80 kg only ever got 5 reps, so the best to climb back to is 77.5 kg.
+        let h = [
+            at(0, session("bench-press", &[(77.5, 8, Some(2)); 3])),
+            at(1, session("bench-press", &[(80.0, 5, Some(0)); 3])),
+            at(2, session("bench-press", &[(75.0, 6, Some(2)); 3])),
+        ];
+        let t = target(&h);
+        assert_eq!((t.weight_kg, t.step), (77.5, Step::Climb));
+    }
+
+    #[test]
+    fn a_best_older_than_16_weeks_is_not_climbed_to() {
+        let h = [
+            at(0, session("bench-press", &[(80.0, 8, Some(2)); 3])),
+            at(17, session("bench-press", &[(72.5, 7, Some(2)); 3])),
+        ];
+        assert_eq!(target(&h).step, Step::AddReps);
+    }
+
+    #[test]
+    fn no_climb_after_a_set_short_of_the_range_or_too_close_to_failure() {
+        let best = at(0, session("bench-press", &[(80.0, 8, Some(2)); 3]));
+        let short = at(
+            1,
+            session("bench-press", &[(72.5, 8, Some(2)), (72.5, 5, Some(1))]),
+        );
+        assert_eq!(target(&[best.clone(), short]).step, Step::AddReps);
+        let hard = at(1, session("bench-press", &[(72.5, 8, Some(0)); 3]));
+        assert_eq!(target(&[best, hard]).step, Step::AddReps);
     }
 }

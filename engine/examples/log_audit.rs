@@ -45,6 +45,8 @@ fn step_name(step: &Step) -> &'static str {
         Step::Hold => "hold",
         Step::Repeat => "repeat",
         Step::Reduce => "reduce",
+        Step::Climb => "climb",
+        Step::Jump => "two steps",
     }
 }
 
