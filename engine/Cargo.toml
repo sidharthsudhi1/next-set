@@ -12,3 +12,13 @@ serde_json = "1.0.154"
 [[example]]
 name = "coach_eval"
 test = true
+
+# The feature plan's targets run with the engine's tests.
+[[example]]
+name = "feature_sim"
+test = true
+
+# Checks a real backup against the plan's gap 10; its tests run with the engine's.
+[[example]]
+name = "log_audit"
+test = true
