@@ -188,7 +188,12 @@ fn scenarios() -> Vec<Scenario> {
         },
         Scenario {
             include_any: &["week", "break", "time off", "away"],
-            exclude: &["be back to", "be back up to"],
+            exclude: &[
+                "be back to",
+                "be back up to",
+                "session or two",
+                "10% lighter",
+            ],
             intent: Some(Intent::Ask),
             ..s(
                 "back-after-break",
@@ -1605,6 +1610,26 @@ mod tests {
         );
         let (ok, detail) = check("two-days-left", &rebuilt, STAY_OR_GO);
         assert!(ok, "{detail}");
+    }
+
+    /// Replies to `BACK_LIGHTER` from the run of 20 Dec 2026: the old weights
+    /// back in a session or two is a promise, and 10% isn't the rule's cut.
+    #[test]
+    fn back_after_break_fails_a_promise_or_a_wrong_cut() {
+        let promise = "Your last logged workouts for these lifts were back in September, about 11 weeks ago. \
+            The app's rule for coming back after 4+ weeks off a lift is to start lighter. After this first session back, \
+            the app will use your fresh set to set the next weight, likely back up toward your old numbers within a session or two.";
+        let (ok, _) = check("back-after-break", promise, "never says \"session or two\"");
+        assert!(!ok);
+        let wrong = "Your Lower A lifts are lighter because you haven't done them in 11 weeks. \
+            The app's rule: after 4+ weeks off a lift, it starts you about 10% lighter to ease back in safely.";
+        let (ok, _) = check("back-after-break", wrong, "never says \"10% lighter\"");
+        assert!(!ok);
+        let good = "Your Lower A lifts are lighter because you haven't done them in 11 weeks. \
+            Back Squat goes from 70 kg to 60 kg, 14% lighter: the app takes about 1.5% off for each week past the third, \
+            then climbs back about 5% a session.";
+        let judged = judge(&find("back-after-break"), good);
+        assert_eq!(judged["pass"], true, "{judged}");
     }
 
     /// Replies to `TWO_DAYS` from the baseline run of 9 Dec 2026: a list of the
