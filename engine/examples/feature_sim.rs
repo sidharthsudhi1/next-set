@@ -7,6 +7,8 @@
 //!
 //!     cargo run --release -p engine --example feature_sim
 //!
+//! Its tests (`mod targets`) check the targets in the feature plan.
+//!
 //! The lifter model (assumptions, all in one place, see `Lifter`):
 //! - Reps to failure at a weight follow Epley: 30 * (strength / kg - 1).
 //! - Strength wobbles from day to day (sd 3%), and each set after the first
@@ -111,6 +113,7 @@ struct Tally {
     junk: u32,  // true RIR 5+: little stimulus
     grind: u32, // reached failure
     below_range: u32,
+    missed: u32, // fewer reps than the target: what a real log can show
     holds: u32,
     reduces: u32,
 }
@@ -189,6 +192,7 @@ impl Lifter {
             }
             tally.sets += 1;
             tally.junk += u32::from(true_rir >= 5);
+            tally.missed += u32::from(done < reps as i32);
             tally.grind += u32::from(true_rir == 0);
             tally.below_range += u32::from((done as u8) < planned.rep_min);
             sets.push(SetLog {
@@ -336,15 +340,52 @@ fn rir_run(
     (100.0 * (l.strength / s0 - 1.0), tally)
 }
 
+/// Means over `n` lifters whose bias is drawn from N(`mu`, `sd`): strength
+/// gain, junk, grind and missed sets as a share of all sets (%), and holds
+/// and reduces per lifter.
+struct RirRow {
+    gain: f64,
+    junk: f64,
+    grind: f64,
+    missed: f64,
+    holds: f64,
+    reduces: f64,
+}
+
+fn rir_row(policy: RirPolicy, mu: f64, sd: f64, rate: f64, drop: f64, n: u64) -> RirRow {
+    let mut gains = Vec::new();
+    let mut t = Tally::default();
+    let mut brng = Rng::new(77);
+    for i in 0..n {
+        let bias = brng.normal(mu, sd);
+        let (g, ti) = rir_run(1000 + i, policy, bias, 24, rate, drop);
+        gains.push(g);
+        t.sets += ti.sets;
+        t.junk += ti.junk;
+        t.grind += ti.grind;
+        t.missed += ti.missed;
+        t.holds += ti.holds;
+        t.reduces += ti.reduces;
+    }
+    RirRow {
+        gain: mean(&gains),
+        junk: 100.0 * t.junk as f64 / t.sets as f64,
+        grind: 100.0 * t.grind as f64 / t.sets as f64,
+        missed: 100.0 * t.missed as f64 / t.sets as f64,
+        holds: t.holds as f64 / n as f64,
+        reduces: t.reduces as f64 / n as f64,
+    }
+}
+
 fn section_rir() {
     println!("## 1. RIR calibration\n");
     println!(
-        "Bench press, 3 x 6-10 at RIR 1-3, twice a week for 24 weeks; 3,000 lifters per row, each with their own bias. Gain is true strength; junk = sets ending 5+ reps short of failure; grind = sets to failure.\n"
+        "Bench press, 3 x 6-10 at RIR 1-3, twice a week for 24 weeks; 3,000 lifters per row, each with their own bias. Gain is true strength; junk = sets ending 5+ reps short of failure; grind = sets to failure; missed target = fewer reps than the app asked for, the one of these a real log shows (compare with `log_audit`).\n"
     );
     println!(
-        "| Lifter's bias | Policy | Strength gain | Junk sets | Grind sets | Holds / lifter | Reduces / lifter |"
+        "| Lifter's bias | Policy | Strength gain | Junk sets | Grind sets | Missed target | Holds / lifter | Reduces / lifter |"
     );
-    println!("|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|");
     let groups: [(&str, f64, f64); 4] = [
         ("population N(1, 1)", 1.0, 1.0),
         ("accurate (0)", 0.0, 0.0),
@@ -360,26 +401,10 @@ fn section_rir() {
             ("calibrated", RirPolicy::Calibrated),
             ("oracle (true RIR)", RirPolicy::Oracle),
         ] {
-            let mut gains = Vec::new();
-            let mut t = Tally::default();
-            let mut brng = Rng::new(77);
-            for i in 0..n {
-                let bias = brng.normal(mu, sd);
-                let (g, ti) = rir_run(1000 + i, pol, bias, 24, 0.0012, 1.0);
-                gains.push(g);
-                t.sets += ti.sets;
-                t.junk += ti.junk;
-                t.grind += ti.grind;
-                t.holds += ti.holds;
-                t.reduces += ti.reduces;
-            }
+            let r = rir_row(pol, mu, sd, 0.0012, 1.0, n);
             println!(
-                "| {name} | {pname} | {:.1}% | {:.1}% | {:.1}% | {:.1} | {:.2} |",
-                mean(&gains),
-                100.0 * t.junk as f64 / t.sets as f64,
-                100.0 * t.grind as f64 / t.sets as f64,
-                t.holds as f64 / n as f64,
-                t.reduces as f64 / n as f64,
+                "| {name} | {pname} | {:.1}% | {:.1}% | {:.1}% | {:.1}% | {:.1} | {:.2} |",
+                r.gain, r.junk, r.grind, r.missed, r.holds, r.reduces,
             );
         }
     }
@@ -398,22 +423,10 @@ fn section_rir() {
                 ("calibrated", RirPolicy::Calibrated),
                 ("oracle (true RIR)", RirPolicy::Oracle),
             ] {
-                let mut gains = Vec::new();
-                let mut t = Tally::default();
-                let mut brng = Rng::new(77);
-                for i in 0..n {
-                    let bias = brng.normal(1.0, 1.0);
-                    let (g, ti) = rir_run(1000 + i, pol, bias, 24, rate, drop);
-                    gains.push(g);
-                    t.sets += ti.sets;
-                    t.junk += ti.junk;
-                    t.grind += ti.grind;
-                }
+                let r = rir_row(pol, 1.0, 1.0, rate, drop, n);
                 println!(
                     "| {lname} | {drop} | {pname} | {:.1}% | {:.1}% | {:.1}% |",
-                    mean(&gains),
-                    100.0 * t.junk as f64 / t.sets as f64,
-                    100.0 * t.grind as f64 / t.sets as f64,
+                    r.gain, r.junk, r.grind,
                 );
             }
         }
@@ -568,6 +581,28 @@ fn comeback_run(
     }
 }
 
+/// The means of `ComebackStats` over `n` lifters, seeded from `seed`.
+fn comeback_row(
+    policy: Comeback,
+    gap_weeks: f64,
+    rate: f64,
+    old: bool,
+    n: u64,
+    seed: u64,
+) -> ComebackStats {
+    let runs: Vec<ComebackStats> = (0..n)
+        .map(|i| comeback_run(seed + i, policy, gap_weeks, rate, old))
+        .collect();
+    let m = |f: fn(&ComebackStats) -> f64| mean(&runs.iter().map(f).collect::<Vec<_>>());
+    ComebackStats {
+        below_range: m(|r| r.below_range),
+        grind: m(|r| r.grind),
+        junk: m(|r| r.junk),
+        sessions_to_peak_kg: m(|r| r.sessions_to_peak_kg),
+        gain_after: m(|r| r.gain_after),
+    }
+}
+
 fn section_comeback() {
     println!("## 2. Comeback mode\n");
     println!(
@@ -587,21 +622,16 @@ fn section_comeback() {
                 ("flat -10%", Comeback::Flat10),
                 ("oracle", Comeback::Oracle),
             ] {
-                let runs: Vec<ComebackStats> = (0..n)
-                    .map(|i| comeback_run(5000 + i, pol, gap, 0.0125, old))
-                    .collect();
-                let m = |f: &dyn Fn(&ComebackStats) -> f64| {
-                    mean(&runs.iter().map(f).collect::<Vec<_>>())
-                };
+                let r = comeback_row(pol, gap, 0.0125, old, n, 5000);
                 println!(
                     "| {} | {gap:.0} wk | {:.0}% | {pname} | {:.2} | {:.2} | {:.2} | {:.1} | {:.1}% |",
                     if old { 68 } else { 30 },
                     100.0 * loss(gap, 0.0125, old),
-                    m(&|r| r.below_range),
-                    m(&|r| r.grind),
-                    m(&|r| r.junk),
-                    m(&|r| r.sessions_to_peak_kg),
-                    m(&|r| r.gain_after),
+                    r.below_range,
+                    r.grind,
+                    r.junk,
+                    r.sessions_to_peak_kg,
+                    r.gain_after,
                 );
             }
         }
@@ -622,19 +652,15 @@ fn section_comeback() {
             ("proposed + fast climb", Comeback::ProposedClimb),
             ("flat -10%", Comeback::Flat10),
         ] {
-            let runs: Vec<ComebackStats> = (0..n)
-                .map(|i| comeback_run(9000 + i, pol, 10.0, rate, false))
-                .collect();
-            let m =
-                |f: &dyn Fn(&ComebackStats) -> f64| mean(&runs.iter().map(f).collect::<Vec<_>>());
+            let r = comeback_row(pol, 10.0, rate, false, n, 9000);
             println!(
                 "| {:.2}%/wk | {:.0}% | {pname} | {:.2} | {:.2} | {:.2} | {:.1}% |",
                 rate * 100.0,
                 100.0 * loss(10.0, rate, false),
-                m(&|r| r.below_range),
-                m(&|r| r.grind),
-                m(&|r| r.junk),
-                m(&|r| r.gain_after),
+                r.below_range,
+                r.grind,
+                r.junk,
+                r.gain_after,
             );
         }
     }
@@ -958,5 +984,112 @@ fn main() {
     }
     if run("plates") {
         section_plates();
+    }
+}
+
+/// The plan's targets (`docs/feature-plan.md`, local), at 300 lifters a row so
+/// a debug build runs them in well under a second. They measure the engine:
+/// `Comeback::Now` and `RirPolicy::AsLogged` are the app as it is.
+///
+/// A target for a later phase is ignored until that phase lands; run
+/// `cargo test -p engine --example feature_sim -- --ignored` to see where the
+/// engine stands. A guard (not ignored) holds now and must keep holding.
+#[cfg(test)]
+mod targets {
+    use super::*;
+
+    const N: u64 = 300;
+
+    // The app before any of the plan's changes (commit 66c1040), at N = 300.
+    const NOW_10_WEEKS: [f64; 4] = [2.693, 8.347, 0.013, 11.717]; // below range, failure, junk, gain
+    const NOW_10_DAYS: [f64; 4] = [0.090, 2.703, 0.830, 4.196];
+    const NOW_OVER_PREDICTORS_GAIN: f64 = 14.456;
+
+    /// The app after a break, age 30, losing `rate` a week past week 3.
+    fn back_after(gap_weeks: f64, rate: f64) -> ComebackStats {
+        comeback_row(Comeback::Now, gap_weeks, rate, false, N, 5000)
+    }
+
+    fn gain(policy: RirPolicy, mu: f64, sd: f64, rate: f64) -> f64 {
+        rir_row(policy, mu, sd, rate, 1.0, N).gain
+    }
+
+    #[test]
+    #[ignore = "Phase 2: comeback mode"]
+    fn t1_after_a_10_week_break_almost_no_set_falls_below_the_range() {
+        let r = back_after(10.0, 0.0125);
+        assert!(r.below_range <= 0.25, "{:.2} of 9 sets", r.below_range);
+    }
+
+    #[test]
+    #[ignore = "Phase 2: comeback mode"]
+    fn t2_after_a_10_week_break_few_sets_go_to_failure() {
+        let r = back_after(10.0, 0.0125);
+        assert!(r.grind <= 2.5, "{:.2} of 9 sets", r.grind);
+    }
+
+    #[test]
+    fn t3_coming_back_costs_no_strength() {
+        let r = back_after(10.0, 0.0125);
+        assert!(
+            r.gain_after >= NOW_10_WEEKS[3] - 0.5,
+            "{:.2}%",
+            r.gain_after
+        );
+    }
+
+    #[test]
+    fn t4_a_break_under_2_weeks_changes_nothing() {
+        // `back_after(1.0, _)` leaves 10 days between sessions.
+        let r = back_after(1.0, 0.0125);
+        let now = NOW_10_DAYS;
+        for (got, want) in [(r.below_range, now[0]), (r.grind, now[1]), (r.junk, now[2])] {
+            assert!((got - want).abs() <= 0.15, "{got:.3} sets, was {want:.3}");
+        }
+        assert!((r.gain_after - now[3]).abs() <= 0.3, "{:.2}%", r.gain_after);
+    }
+
+    #[test]
+    #[ignore = "Phase 2: first-set correction"]
+    fn t5_when_strength_drops_fast_the_first_set_corrects_the_rest() {
+        let r = back_after(10.0, 0.025);
+        assert!(r.grind <= 5.0, "{:.2} of 9 sets", r.grind);
+    }
+
+    #[test]
+    fn t6_when_strength_drops_slowly_the_weight_is_not_cut_too_far() {
+        let r = back_after(10.0, 0.005);
+        assert!(r.junk <= 3.0, "{:.2} of 9 sets", r.junk);
+    }
+
+    #[test]
+    #[ignore = "Phase 1: RIR counts both ways"]
+    fn t7_logging_rir_costs_almost_no_strength() {
+        let blank = gain(RirPolicy::Blank, 1.0, 1.0, 0.0012);
+        let logged = gain(RirPolicy::AsLogged, 1.0, 1.0, 0.0012);
+        assert!(
+            logged >= blank - 0.3,
+            "{logged:.2}% logged, {blank:.2}% blank"
+        );
+    }
+
+    #[test]
+    #[ignore = "Phase 1: RIR counts both ways"]
+    fn t8_logging_rir_costs_a_novice_almost_no_strength() {
+        let blank = gain(RirPolicy::Blank, 1.0, 1.0, 0.0036);
+        let logged = gain(RirPolicy::AsLogged, 1.0, 1.0, 0.0036);
+        assert!(
+            logged >= blank - 0.5,
+            "{logged:.2}% logged, {blank:.2}% blank"
+        );
+    }
+
+    #[test]
+    fn t9_logging_rir_still_means_fewer_sets_to_failure() {
+        let blank = rir_row(RirPolicy::Blank, 1.0, 1.0, 0.0012, 1.0, N).grind;
+        let logged = rir_row(RirPolicy::AsLogged, 1.0, 1.0, 0.0012, 1.0, N).grind;
+        assert!(logged <= blank, "{logged:.1}% logged, {blank:.1}% blank");
+        let over = gain(RirPolicy::AsLogged, -1.5, 0.0, 0.0012);
+        assert!(over >= NOW_OVER_PREDICTORS_GAIN - 0.3, "{over:.2}%");
     }
 }
