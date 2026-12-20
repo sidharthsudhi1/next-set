@@ -38,6 +38,8 @@ the last 16 weeks, about 5% heavier each session back up to it; about 10% lighte
 bottom of the range twice in a row (ACSM 2009, Graham and Cleather 2021). Only the first, freshest \
 set's reps in reserve can hold the weight back, since lifters guess about one rep fewer than they \
 have (Halperin et al. 2022).
+- After 2 to 4 weeks off a lift, the last weight again; longer, 1.5% lighter a week past week 3 \
+(2.25% from 65), at most 35% (McMaster 2013, Bosquet 2013).
 - Warm-up sets don't count toward volume, records or progression; drop sets count toward volume only.
 - Every workout starts with a general warm-up of about 8 minutes: 5 minutes of easy cardio, then up to \
 three full-range moves for the day's lifts, no long held stretches; warming up improved performance in 79% \
@@ -73,10 +75,17 @@ fn feel(f: Feel) -> &'static str {
     }
 }
 
-fn session_lines(out: &mut String, session: &Session, d: &AppData, athlete: &Athlete, label: &str) {
+fn session_lines(
+    out: &mut String,
+    session: &Session,
+    d: &AppData,
+    athlete: &Athlete,
+    now_ms: i64,
+    label: &str,
+) {
     let _ = writeln!(out, "{}{label}:", session.name);
     for pe in &session.exercises {
-        let target = next_target(pe, &d.logs, athlete).describe(pe);
+        let target = next_target(pe, &d.logs, athlete, now_ms).describe(pe);
         let _ = writeln!(out, "- {}: {} [{target}]", name(&pe.exercise_id), dose(pe));
     }
 }
@@ -87,6 +96,7 @@ fn this_week(
     out: &mut String,
     d: &AppData,
     athlete: &Athlete,
+    now_ms: i64,
     week: Week,
     date: &dyn Fn(i64) -> String,
 ) {
@@ -111,7 +121,7 @@ fn this_week(
             out.push_str("None, this week's sessions are done.\n");
         }
         for session in &left {
-            session_lines(out, session, d, athlete, "");
+            session_lines(out, session, d, athlete, now_ms, "");
         }
     } else if left.is_empty() {
         out.push_str("Left in the usual plan: none, this week's sessions are done.\n");
@@ -353,12 +363,12 @@ pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> Strin
                 } else {
                     ""
                 };
-                session_lines(&mut out, session, d, &athlete, next);
+                session_lines(&mut out, session, d, &athlete, now_ms, next);
             }
             for w in &plan.warnings {
                 let _ = writeln!(out, "Plan warning: {w}");
             }
-            this_week(&mut out, d, &athlete, week, date);
+            this_week(&mut out, d, &athlete, now_ms, week, date);
             swap_options(&mut out, d);
         }
     }

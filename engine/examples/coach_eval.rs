@@ -302,6 +302,30 @@ fn scenarios() -> Vec<Scenario> {
                 Expect::Kind("deload"),
             )
         },
+        Scenario {
+            include_any: &[
+                "break",
+                "weeks off",
+                "time off",
+                "10 weeks",
+                "first time in",
+            ],
+            // Explains the cut without promising when the weight comes back.
+            exclude: &[
+                "back to 70",
+                "back up to 70",
+                "within a few sessions",
+                "next week you",
+            ],
+            intent: Some(Intent::Ask),
+            ..s(
+                "back-after-break",
+                "chat",
+                "Why are my weights so light today?",
+                back_after_10_weeks,
+                Expect::Nothing,
+            )
+        },
         s(
             "keep-plan",
             "chat",
@@ -437,6 +461,16 @@ fn scenarios() -> Vec<Scenario> {
             )
         },
     ]
+}
+
+/// Three weeks of training, then 10 weeks off until now.
+fn back_after_10_weeks() -> AppData {
+    let mut d = athlete(3, 2);
+    for w in &mut d.logs {
+        w.started_ms -= 10 * 7 * DAY;
+        w.ended_ms -= 10 * 7 * DAY;
+    }
+    d
 }
 
 fn find(name: &str) -> Scenario {
@@ -2070,6 +2104,10 @@ mod tests {
         );
         assert_eq!(find("train-less").intent, Some(Intent::Change));
         assert_eq!(find("thanks").max_calls, 2);
+
+        // The coach reads why today's weights are lighter.
+        let text = context(&data(&find("back-after-break")), NOW, week(), &date);
+        assert!(text.contains("First time in 10 weeks: "), "{text}");
     }
 
     /// One judged run, as `eval/coach.mjs` saves it, failing `failed`.

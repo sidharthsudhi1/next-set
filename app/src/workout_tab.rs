@@ -80,7 +80,8 @@ pub fn block_label(d: &AppData) -> Option<String> {
 
 /// The next target, lightened in a deload week as the workout will be.
 pub fn target(pe: &PlannedExercise, d: &AppData, deload: bool) -> engine::progression::Target {
-    let mut t = next_target(pe, &d.logs, &d.athlete(now_ms()));
+    let now = now_ms();
+    let mut t = next_target(pe, &d.logs, &d.athlete(now), now);
     if deload {
         t.weight_kg = deload_kg(t.weight_kg, &pe.exercise_id);
     }
@@ -908,7 +909,7 @@ fn WorkoutTag(
                         if w.deload {
                             "Deload week: lighter, so fatigue drops.".to_string()
                         } else {
-                            next_target(&e.planned, &d.logs, &d.athlete(w.started_ms))
+                            next_target(&e.planned, &d.logs, &d.athlete(w.started_ms), w.started_ms)
                                 .reason(&e.planned)
                         }
                     })
@@ -1215,7 +1216,8 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
             })
             .unwrap_or_default();
         let first_time = planned.as_ref().is_some_and(|p| {
-            next_target(p, &d.logs, &d.athlete(now_ms()))
+            let now = now_ms();
+            next_target(p, &d.logs, &d.athlete(now), now)
                 .step
                 .first_time()
         });

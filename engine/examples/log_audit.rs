@@ -47,6 +47,8 @@ fn step_name(step: &Step) -> &'static str {
         Step::Reduce => "reduce",
         Step::Climb => "climb",
         Step::Jump => "two steps",
+        Step::Comeback { .. } => "comeback",
+        Step::Lighter | Step::Heavier => "after the first set",
     }
 }
 
@@ -61,7 +63,7 @@ fn audit(data: &AppData) -> Audit {
         let before: Vec<WorkoutLog> = logs[..i].iter().map(|w| (*w).clone()).collect();
         let athlete = data.athlete(w.started_ms);
         for e in &w.exercises {
-            let target = next_target(&e.planned, &before, &athlete);
+            let target = next_target(&e.planned, &before, &athlete, w.started_ms);
             let sets: Vec<_> = e.sets.iter().filter(|s| s.done && s.working()).collect();
             if sets.is_empty() {
                 continue;

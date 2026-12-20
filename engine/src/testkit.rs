@@ -79,7 +79,7 @@ pub fn train(d: &mut AppData, at_ms: i64) {
         let kg = first_kg(&e.planned.exercise_id);
         let reps = e.planned.rep_max.saturating_sub(2).max(e.planned.rep_min);
         // The first time, the athlete picks their own weight over any guess.
-        let first = next_target(&e.planned, &d.logs, &Athlete::default())
+        let first = next_target(&e.planned, &d.logs, &Athlete::default(), at_ms)
             .step
             .first_time();
         for s in &mut e.sets {
