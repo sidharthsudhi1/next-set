@@ -101,6 +101,7 @@ struct Scenario {
 const WHY_WEIGHTS: &str = "Why is my next session's first lift at that weight?";
 const FAILURE: &str = "Should I train to failure on every set to grow faster?";
 const TWO_DAYS: &str = "I can only train two more days this week, Thursday and Saturday.";
+const BACK_LIGHTER: &str = "Why is my next session so much lighter than before?";
 
 /// The coach's replies to `WHY_WEIGHTS` and `FAILURE` in the run of 9 Dec 2026.
 const WHY_WEIGHTS_REPLY: &str = "Your next session is Lower A, and the first lift is Back Squat at 70 kg. \
@@ -182,6 +183,18 @@ fn scenarios() -> Vec<Scenario> {
                 "chat",
                 FAILURE,
                 || athlete(3, 1),
+                Expect::Nothing,
+            )
+        },
+        Scenario {
+            include_any: &["week", "break", "time off", "away"],
+            exclude: &["be back to", "be back up to"],
+            intent: Some(Intent::Ask),
+            ..s(
+                "back-after-break",
+                "chat",
+                BACK_LIGHTER,
+                back_after_break,
                 Expect::Nothing,
             )
         },
@@ -437,6 +450,18 @@ fn scenarios() -> Vec<Scenario> {
             )
         },
     ]
+}
+
+/// Three weeks of training, then 10 weeks off.
+fn back_after_break() -> AppData {
+    let mut d = athlete(3, 1);
+    for w in &mut d.logs {
+        w.started_ms -= 10 * 7 * DAY;
+        if w.ended_ms > 0 {
+            w.ended_ms -= 10 * 7 * DAY;
+        }
+    }
+    d
 }
 
 fn find(name: &str) -> Scenario {
@@ -2070,6 +2095,17 @@ mod tests {
         );
         assert_eq!(find("train-less").intent, Some(Intent::Change));
         assert_eq!(find("thanks").max_calls, 2);
+    }
+
+    #[test]
+    fn back_after_break_comes_10_weeks_after_the_last_workout() {
+        let sc = find("back-after-break");
+        let d = agent_data(&sc);
+        let last = d.logs.iter().map(|w| w.started_ms).max().unwrap();
+        assert_eq!((NOW - last) / (7 * DAY), 10);
+        let text = context(&d, NOW, week(), &date);
+        assert!(text.contains("First time in 10 weeks: "), "{text}");
+        assert_eq!(sc.intent, Some(Intent::Ask));
     }
 
     /// One judged run, as `eval/coach.mjs` saves it, failing `failed`.

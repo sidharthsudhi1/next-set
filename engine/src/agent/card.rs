@@ -18,8 +18,13 @@ pub const HISTORY: usize = 10;
 
 /// "- Bench Press: 3×6–10, RIR 1–3, rest 2:00 [next: 62.5 kg × 8]". The
 /// reason for the target comes from `exercise_history`.
-pub(super) fn exercise_line(pe: &PlannedExercise, d: &AppData, athlete: &Athlete) -> String {
-    let t = next_target(pe, &d.logs, athlete);
+pub(super) fn exercise_line(
+    pe: &PlannedExercise,
+    d: &AppData,
+    athlete: &Athlete,
+    now_ms: i64,
+) -> String {
+    let t = next_target(pe, &d.logs, athlete, now_ms);
     let next = match t.step {
         Step::Start => "first time".to_string(),
         Step::Estimate(_) => format!("first time, try {} kg × {}", fmt_kg(t.weight_kg), t.reps),
@@ -118,7 +123,7 @@ pub fn card(
                 };
                 let _ = writeln!(out, "{}{next}:", session.name);
                 for pe in &session.exercises {
-                    let _ = writeln!(out, "{}", exercise_line(pe, d, &athlete));
+                    let _ = writeln!(out, "{}", exercise_line(pe, d, &athlete, now_ms));
                 }
             }
             for w in &plan.warnings {
@@ -386,7 +391,7 @@ mod tests {
             rir_max: 3,
             rest_s: 120,
         };
-        let line = exercise_line(&pe, &d, &Athlete::default());
+        let line = exercise_line(&pe, &d, &Athlete::default(), NOW);
         assert!(line.contains("[next: first time, try "), "{line}");
         assert!(line.ends_with(" kg × 10]"), "{line}");
     }

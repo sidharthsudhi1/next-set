@@ -83,7 +83,13 @@ fn args<T: DeserializeOwned>(arguments: &str, like: &str) -> Result<T, String> {
 
 /// Sessions done and left this week, with the exercises left, and the hard
 /// sets so far per muscle.
-fn week_status(d: &AppData, athlete: &Athlete, week: Week, date: &dyn Fn(i64) -> String) -> String {
+fn week_status(
+    d: &AppData,
+    athlete: &Athlete,
+    now_ms: i64,
+    week: Week,
+    date: &dyn Fn(i64) -> String,
+) -> String {
     let mut out = String::new();
     if let Some(line) = block_line(d, week) {
         let _ = writeln!(out, "{line}");
@@ -95,7 +101,7 @@ fn week_status(d: &AppData, athlete: &Athlete, week: Week, date: &dyn Fn(i64) ->
         for s in &left {
             let _ = writeln!(out, "{}:", s.name);
             for pe in &s.exercises {
-                let _ = writeln!(out, "{}", exercise_line(pe, d, athlete));
+                let _ = writeln!(out, "{}", exercise_line(pe, d, athlete, now_ms));
             }
         }
     }
@@ -128,6 +134,7 @@ fn in_the_plan(d: &AppData) -> String {
 fn exercise_history(
     d: &AppData,
     athlete: &Athlete,
+    now_ms: i64,
     a: HistoryArgs,
     date: &dyn Fn(i64) -> String,
 ) -> Result<String, String> {
@@ -175,7 +182,7 @@ fn exercise_history(
                     format!(
                         "Next time in {}: {}",
                         s.name,
-                        next_target(pe, &d.logs, athlete).describe(pe)
+                        next_target(pe, &d.logs, athlete, now_ms).describe(pe)
                     )
                 })
         })
@@ -391,9 +398,9 @@ impl Tools {
         }
         self.calls += 1;
         let result = match name {
-            "week_status" => Ok(week_status(d, &d.athlete(now_ms), week, date)),
+            "week_status" => Ok(week_status(d, &d.athlete(now_ms), now_ms, week, date)),
             "exercise_history" => args(arguments, r#"{"exercise": "Bench Press", "last": 5}"#)
-                .and_then(|a| exercise_history(d, &d.athlete(now_ms), a, date)),
+                .and_then(|a| exercise_history(d, &d.athlete(now_ms), now_ms, a, date)),
             "propose_change" => self.propose_change(d, arguments, week),
             "add_note" => args::<TextArgs>(arguments, r#"{"text": "Left knee sore on squats"}"#)
                 .and_then(|a| self.add_note(&a.text, now_ms)),
@@ -565,7 +572,7 @@ mod tests {
     use super::*;
     use crate::change::{Change, Tweak};
     use crate::memory::Note;
-    use crate::testkit::{NOW, athlete, date, week};
+    use crate::testkit::{DAY, NOW, athlete, date, week};
 
     fn run(t: &mut Tools, d: &AppData, name: &str, args: &str) -> Result<String, String> {
         t.run(d, name, args, NOW, week(), &date)
@@ -621,6 +628,25 @@ mod tests {
             Ok(format!(
                 "Back Squat, newest first:\n- 8 Dec 2026, Lower A: {sets}\n- 1 Dec 2026, Lower A: {sets}\nNext time in Lower A: Target: 70 kg × 9, one more rep than last time."
             ))
+        );
+    }
+
+    #[test]
+    fn exercise_history_says_why_a_target_is_lighter_after_a_break() {
+        // The same squats, the last 10 weeks before now.
+        let mut d = athlete(3, 2);
+        for w in &mut d.logs {
+            w.started_ms -= 10 * 7 * DAY;
+        }
+        let s = once(
+            &d,
+            "exercise_history",
+            r#"{"exercise":"Back Squat","last":1}"#,
+        )
+        .unwrap();
+        assert!(
+            s.ends_with("Next time in Lower A: Target: 62.5 kg × 8. First time in 10 weeks: 11% lighter to ease back in."),
+            "{s}"
         );
     }
 

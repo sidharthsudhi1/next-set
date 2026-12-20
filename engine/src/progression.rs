@@ -4,7 +4,8 @@
 //! Double progression steered by reps in reserve: add reps inside the planned
 //! range, add load once every set reaches the top of the range with reps to
 //! spare (two steps when every set had the most planned), and back off when
-//! the bottom of the range is missed twice in a row.
+//! the bottom of the range is missed twice in a row. After 2 weeks or more
+//! away from an exercise, the last weight again, lighter past 4 weeks.
 //! The first time on an exercise, a guess from a similar lift or from the
 //! strength standards for the athlete's build.
 
@@ -35,6 +36,11 @@ pub enum Step {
     /// Every set reached the top of the range with the most reps in reserve
     /// planned: two load steps, when that is at most 10% heavier.
     Jump,
+    /// First time on the exercise in 2 weeks or more: the last weight again,
+    /// or lighter after more than 4 weeks.
+    Comeback { weeks: u8, lighter_pct: u8 },
+    /// The rest of today's sets, after an open set 1 showed the weight is off.
+    AfterFirstSet { heavier: bool },
 }
 
 /// What a first guess at a weight came from.
@@ -50,6 +56,13 @@ impl Step {
     /// The exercise has never been done before.
     pub fn first_time(self) -> bool {
         matches!(self, Step::Start | Step::Estimate(_))
+    }
+
+    /// Set 1 is an open set: as many reps as possible, stopping with about 2
+    /// left, so the rest of the session can be corrected. Only where the
+    /// weight is a guess: back after a break, or climbing back.
+    pub fn open_first_set(self) -> bool {
+        matches!(self, Step::Comeback { .. } | Step::Climb)
     }
 }
 
@@ -208,6 +221,21 @@ fn recent_sets(history: &[WorkoutLog], exercise_id: &str) -> Vec<Vec<SetLog>> {
 /// How far back a weight counts as one to climb back to.
 const CLIMB_WEEKS: i64 = 16;
 
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// When `exercise_id` was last trained, deload weeks included.
+fn last_trained_ms(history: &[WorkoutLog], exercise_id: &str) -> Option<i64> {
+    history
+        .iter()
+        .filter(|w| {
+            w.exercises
+                .iter()
+                .any(|e| e.planned.exercise_id == exercise_id && e.sets.iter().any(SetLog::working))
+        })
+        .map(|w| w.started_ms)
+        .max()
+}
+
 /// The heaviest weight lifted for at least `rep_min` reps on every set at it,
 /// in the 16 weeks up to the latest session of the exercise. Deloads are left
 /// out, as in `recent_sets`.
@@ -249,7 +277,12 @@ fn top_sets(sets: &[SetLog]) -> (f32, Vec<&SetLog>) {
 
 /// What to aim for next time on `planned`, given the workout history. The
 /// first time, a guess from other lifts or from the athlete's build.
-pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog], athlete: &Athlete) -> Target {
+pub fn next_target(
+    planned: &PlannedExercise,
+    history: &[WorkoutLog],
+    athlete: &Athlete,
+    now_ms: i64,
+) -> Target {
     let recent = recent_sets(history, &planned.exercise_id);
     let Some(last) = recent.first() else {
         return first_guess(planned, history, athlete).unwrap_or(Target {
@@ -272,6 +305,39 @@ pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog], athlete: &
         };
     }
 
+    let inc = increment_kg(&planned.exercise_id);
+    let off_ms = last_trained_ms(history, &planned.exercise_id).map_or(0, |ms| now_ms - ms);
+    let comeback = (off_ms >= 14 * DAY_MS).then(|| {
+        // Back after a break: the last weight again, and after 4 weeks lighter
+        // by the strength likely lost, about 1.5% a week past the third
+        // (2.25% from 65), at most 35%.
+        let cut = if off_ms > 28 * DAY_MS {
+            let rate = if athlete.age.is_some_and(|a| a >= 65) {
+                0.0225
+            } else {
+                0.015
+            };
+            (rate * (off_ms as f32 / (7 * DAY_MS) as f32 - 3.0)).min(0.35)
+        } else {
+            0.0
+        };
+        let kg = if cut > 0.0 {
+            // Down to a plate to err light, but never past the 35% cap.
+            let floor = ((weight * (1.0 - cut)) / inc).floor() * inc;
+            floor.max((weight * 0.65 / inc).ceil() * inc).min(weight)
+        } else {
+            weight
+        };
+        Target {
+            weight_kg: kg,
+            reps: first_reps.clamp(planned.rep_min, planned.rep_max),
+            step: Step::Comeback {
+                weeks: (off_ms / (7 * DAY_MS)).min(255) as u8,
+                lighter_pct: ((1.0 - kg / weight) * 100.0).round() as u8,
+            },
+        }
+    });
+
     let topped = last.iter().all(|s| s.reps >= planned.rep_max);
     // The first set decides: later sets are tired sets, and most lifters
     // log fewer reps in reserve than they had (Halperin et al. 2022).
@@ -280,7 +346,6 @@ pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog], athlete: &
         .iter()
         .all(|s| s.rir.is_some_and(|r| r >= planned.rir_max));
     let short = |sets: &[&SetLog]| sets[0].reps < planned.rep_min;
-    let inc = increment_kg(&planned.exercise_id);
     let best = recent_best(history, planned);
 
     let (weight_kg, reps, step) = if topped && easy && 2.0 * inc <= weight * 0.1 {
@@ -313,14 +378,69 @@ pub fn next_target(planned: &PlannedExercise, history: &[WorkoutLog], athlete: &
     } else {
         (weight, (first_reps + 1).min(planned.rep_max), Step::AddReps)
     };
-    Target {
+    let usual = Target {
         weight_kg,
         reps,
         step,
+    };
+    // After a break, never heavier than the comeback weight.
+    match comeback {
+        Some(back) if back.weight_kg <= usual.weight_kg => back,
+        _ => usual,
     }
 }
 
 const CLIMB_WHY: &str = "Back up toward a weight you lifted recently, faster than a rep at a time.";
+
+/// The rest of today's sets when an open set 1 shows `target` is off: 3 or
+/// more reps short, about 5% lighter; 4 or more past it, about 5% heavier.
+/// `None` when set 1 wasn't open, was done at another weight, or was close.
+pub fn after_first_set(
+    planned: &PlannedExercise,
+    target: &Target,
+    first: &SetLog,
+) -> Option<Target> {
+    if !target.step.open_first_set()
+        || first.weight_kg != target.weight_kg
+        || first.weight_kg <= 0.0
+    {
+        return None;
+    }
+    let (kg, inc) = (first.weight_kg, increment_kg(&planned.exercise_id));
+    let heavier = if first.reps.saturating_add(3) <= target.reps {
+        false
+    } else if first.reps >= target.reps.saturating_add(4) {
+        true
+    } else {
+        return None;
+    };
+    let weight_kg = if heavier {
+        (((kg * 1.05) / inc).round() * inc).max(kg + inc)
+    } else {
+        (((kg * 0.95) / inc).round() * inc).min(kg - inc).max(inc)
+    };
+    Some(Target {
+        weight_kg,
+        reps: target.reps,
+        step: Step::AfterFirstSet { heavier },
+    })
+}
+
+fn first_set_why(heavier: bool) -> &'static str {
+    if heavier {
+        "Set 1 went 4 or more reps past the target: about 5% heavier for the rest."
+    } else {
+        "Set 1 fell 3 or more reps short: about 5% lighter for the rest."
+    }
+}
+
+fn comeback_why(weeks: u8, lighter_pct: u8) -> String {
+    if lighter_pct == 0 {
+        format!("First time in {weeks} weeks: the same as last time, to see where you are.")
+    } else {
+        format!("First time in {weeks} weeks: {lighter_pct}% lighter to ease back in.")
+    }
+}
 
 fn jump_why(planned: &PlannedExercise) -> String {
     format!(
@@ -368,6 +488,12 @@ impl Target {
             ),
             Step::Climb => format!("Target: {goal}. {CLIMB_WHY}"),
             Step::Jump => format!("Target: {goal}. {}", jump_why(planned)),
+            Step::Comeback { weeks, lighter_pct } => {
+                format!("Target: {goal}. {}", comeback_why(weeks, lighter_pct))
+            }
+            Step::AfterFirstSet { heavier } => {
+                format!("Target: {goal}. {}", first_set_why(heavier))
+            }
         }
     }
 
@@ -399,6 +525,8 @@ impl Target {
             ),
             Step::Climb => CLIMB_WHY.to_string(),
             Step::Jump => jump_why(planned),
+            Step::Comeback { weeks, lighter_pct } => comeback_why(weeks, lighter_pct),
+            Step::AfterFirstSet { heavier } => first_set_why(heavier).to_string(),
         }
     }
 }
@@ -449,8 +577,18 @@ mod tests {
         }
     }
 
+    /// A day after the latest workout: no break.
+    fn soon(history: &[WorkoutLog]) -> i64 {
+        history.iter().map(|w| w.started_ms).max().unwrap_or(0) + 24 * 60 * 60 * 1000
+    }
+
     fn target(history: &[WorkoutLog]) -> Target {
-        next_target(&planned("bench-press"), history, &Athlete::default())
+        next_target(
+            &planned("bench-press"),
+            history,
+            &Athlete::default(),
+            soon(history),
+        )
     }
 
     fn man(bodyweight_kg: f32, age: Option<u8>) -> Athlete {
@@ -463,7 +601,7 @@ mod tests {
 
     /// The lift a first guess came from.
     fn guessed_from(id: &str, history: &[WorkoutLog]) -> &'static str {
-        match next_target(&planned(id), history, &Athlete::default()).step {
+        match next_target(&planned(id), history, &Athlete::default(), soon(history)).step {
             Step::Estimate(Basis::Lift(from)) => from,
             step => panic!("{id}: {step:?}"),
         }
@@ -525,6 +663,16 @@ mod tests {
             Step::Reduce,
             Step::Climb,
             Step::Jump,
+            Step::Comeback {
+                weeks: 6,
+                lighter_pct: 9,
+            },
+            Step::Comeback {
+                weeks: 3,
+                lighter_pct: 0,
+            },
+            Step::AfterFirstSet { heavier: false },
+            Step::AfterFirstSet { heavier: true },
         ] {
             let t = Target {
                 weight_kg: 62.5,
@@ -540,7 +688,10 @@ mod tests {
     fn dumbbells_go_up_by_the_next_dumbbell() {
         let p = planned("db-bench-press");
         let h = [session("db-bench-press", &[(24.0, 10, Some(2)); 3])];
-        assert_eq!(next_target(&p, &h, &Athlete::default()).weight_kg, 26.0);
+        assert_eq!(
+            next_target(&p, &h, &Athlete::default(), soon(&h)).weight_kg,
+            26.0
+        );
     }
 
     #[test]
@@ -605,10 +756,10 @@ mod tests {
     fn two_steps_only_when_that_is_at_most_10_percent() {
         let p = planned("db-bench-press");
         let light = [session("db-bench-press", &[(24.0, 10, Some(3)); 3])];
-        let t = next_target(&p, &light, &Athlete::default());
+        let t = next_target(&p, &light, &Athlete::default(), soon(&light));
         assert_eq!((t.weight_kg, t.step), (26.0, Step::AddWeight));
         let heavy = [session("db-bench-press", &[(40.0, 10, Some(3)); 3])];
-        let t = next_target(&p, &heavy, &Athlete::default());
+        let t = next_target(&p, &heavy, &Athlete::default(), soon(&heavy));
         assert_eq!((t.weight_kg, t.step), (44.0, Step::Jump));
     }
 
@@ -662,7 +813,7 @@ mod tests {
     #[test]
     fn bodyweight_work_adds_reps() {
         let h = [session("push-up", &[(0.0, 15, None), (0.0, 12, None)])];
-        let t = next_target(&planned("push-up"), &h, &Athlete::default());
+        let t = next_target(&planned("push-up"), &h, &Athlete::default(), soon(&h));
         assert_eq!(
             t,
             Target {
@@ -716,7 +867,12 @@ mod tests {
         // A man of 80 kg: the Beginner bench is 55 kg. 6-10 reps with 1-3 in
         // reserve is at most 13 from failure: 55 / (1 + 13/30) = 38.4 kg,
         // down to a weight the bar can make.
-        let t = next_target(&planned("bench-press"), &[], &man(80.0, Some(30)));
+        let t = next_target(
+            &planned("bench-press"),
+            &[],
+            &man(80.0, Some(30)),
+            soon(&[]),
+        );
         assert_eq!(
             t,
             Target {
@@ -726,10 +882,15 @@ mod tests {
             }
         );
         // At 60 the standard is about a quarter lower.
-        let older = next_target(&planned("bench-press"), &[], &man(80.0, Some(60)));
+        let older = next_target(
+            &planned("bench-press"),
+            &[],
+            &man(80.0, Some(60)),
+            soon(&[]),
+        );
         assert_eq!(older.weight_kg, 27.5);
         // Without an age, the standard for 25 to 40.
-        let ageless = next_target(&planned("bench-press"), &[], &man(80.0, None));
+        let ageless = next_target(&planned("bench-press"), &[], &man(80.0, None), soon(&[]));
         assert_eq!(
             (ageless.weight_kg, ageless.step),
             (37.5, Step::Estimate(Basis::Body { age: false }))
@@ -750,7 +911,7 @@ mod tests {
             },
         ];
         for a in unknown {
-            let t = next_target(&planned("bench-press"), &[], &a);
+            let t = next_target(&planned("bench-press"), &[], &a, soon(&[]));
             assert_eq!((t.weight_kg, t.step), (0.0, Step::Start), "{a:?}");
         }
     }
@@ -761,7 +922,12 @@ mod tests {
         // bench beginner handles about a third of a barbell bench per hand:
         // about 37 kg for one, 24 kg per dumbbell for up to 13 from failure.
         let h = [session("bench-press", &[(80.0, 8, Some(2))])];
-        let t = next_target(&planned("db-bench-press"), &h, &Athlete::default());
+        let t = next_target(
+            &planned("db-bench-press"),
+            &h,
+            &Athlete::default(),
+            soon(&h),
+        );
         assert_eq!(
             t,
             Target {
@@ -771,7 +937,12 @@ mod tests {
             }
         );
         // Bodyweight and sex barely move it: the ratio between lifts matters.
-        let known = next_target(&planned("db-bench-press"), &h, &man(80.0, Some(30)));
+        let known = next_target(
+            &planned("db-bench-press"),
+            &h,
+            &man(80.0, Some(30)),
+            soon(&h),
+        );
         assert_eq!(known.weight_kg, 24.0);
     }
 
@@ -788,9 +959,9 @@ mod tests {
         assert_eq!(guessed_from("seated-cable-row", &h), "lat-pulldown");
         assert_eq!(guessed_from("back-squat", &h), "leg-extension");
         // Nothing alike: the standard for the athlete's build, if known.
-        let t = next_target(&planned("db-curl"), &h, &Athlete::default());
+        let t = next_target(&planned("db-curl"), &h, &Athlete::default(), soon(&h));
         assert_eq!(t.step, Step::Start);
-        let t = next_target(&planned("db-curl"), &h, &man(80.0, None));
+        let t = next_target(&planned("db-curl"), &h, &man(80.0, None), soon(&h));
         assert_eq!(t.step, Step::Estimate(Basis::Body { age: false }));
     }
 
@@ -813,12 +984,12 @@ mod tests {
         };
         // The empty bar is the lightest barbell lift.
         assert_eq!(
-            next_target(&planned("barbell-curl"), &[], &small).weight_kg,
+            next_target(&planned("barbell-curl"), &[], &small, soon(&[])).weight_kg,
             20.0
         );
         // The lightest dumbbell step.
         assert_eq!(
-            next_target(&planned("db-rear-delt-fly"), &[], &small).weight_kg,
+            next_target(&planned("db-rear-delt-fly"), &[], &small, soon(&[])).weight_kg,
             2.0
         );
     }
@@ -827,12 +998,17 @@ mod tests {
     fn no_guess_for_bodyweight_work_or_a_lift_without_a_standard() {
         let h = [session("bench-press", &[(80.0, 8, Some(2))])];
         for id in ["push-up", "db-hip-thrust"] {
-            let t = next_target(&planned(id), &h, &man(80.0, Some(30)));
+            let t = next_target(&planned(id), &h, &man(80.0, Some(30)), soon(&h));
             assert_eq!((t.weight_kg, t.step), (0.0, Step::Start), "{id}");
         }
         // Bodyweight sets say nothing about how much to load.
         let h = [session("push-up", &[(0.0, 15, Some(2))])];
-        let t = next_target(&planned("db-bench-press"), &h, &Athlete::default());
+        let t = next_target(
+            &planned("db-bench-press"),
+            &h,
+            &Athlete::default(),
+            soon(&h),
+        );
         assert_eq!(t.step, Step::Start);
     }
 
@@ -953,5 +1129,205 @@ mod tests {
         assert_eq!(target(&[best.clone(), short]).step, Step::AddReps);
         let hard = at(1, session("bench-press", &[(72.5, 8, Some(0)); 3]));
         assert_eq!(target(&[best, hard]).step, Step::AddReps);
+    }
+
+    /// The target `days` days after the start.
+    fn on_day(days: i64, history: &[WorkoutLog], athlete: &Athlete) -> Target {
+        let now = days * 24 * 60 * 60 * 1000;
+        next_target(&planned("bench-press"), history, athlete, now)
+    }
+
+    fn before_a_break() -> WorkoutLog {
+        at(0, session("bench-press", &[(80.0, 8, Some(2)); 3]))
+    }
+
+    #[test]
+    fn a_break_under_2_weeks_changes_nothing() {
+        let h = [before_a_break()];
+        assert_eq!(on_day(13, &h, &Athlete::default()), target(&h));
+    }
+
+    #[test]
+    fn after_2_to_4_weeks_the_same_weight_and_reps_again() {
+        let h = [before_a_break()];
+        for (days, weeks) in [(14, 2), (28, 4)] {
+            let t = on_day(days, &h, &Athlete::default());
+            let step = Step::Comeback {
+                weeks,
+                lighter_pct: 0,
+            };
+            assert_eq!(
+                t,
+                Target {
+                    weight_kg: 80.0,
+                    reps: 8,
+                    step
+                }
+            );
+        }
+        let t = on_day(21, &h, &Athlete::default());
+        assert_eq!(
+            t.reason(&planned("bench-press")),
+            "First time in 3 weeks: the same as last time, to see where you are."
+        );
+    }
+
+    #[test]
+    fn after_a_longer_break_the_weight_comes_down_by_the_weeks_off() {
+        // 10 weeks off: 1.5% for each week past 3 is 10.5%, then down to a plate.
+        let h = [before_a_break()];
+        let t = on_day(70, &h, &Athlete::default());
+        let step = Step::Comeback {
+            weeks: 10,
+            lighter_pct: 13,
+        };
+        assert_eq!(
+            t,
+            Target {
+                weight_kg: 70.0,
+                reps: 8,
+                step
+            }
+        );
+        assert_eq!(
+            t.describe(&planned("bench-press")),
+            "Target: 70 kg × 8. First time in 10 weeks: 13% lighter to ease back in."
+        );
+        // From 65, strength fades faster: 2.25% a week is 15.75%.
+        assert_eq!(on_day(70, &h, &man(80.0, Some(68))).weight_kg, 65.0);
+    }
+
+    #[test]
+    fn the_cut_stops_at_35_percent() {
+        // 52 kg after a year off: down to 50 would pass the cap, so 52.5.
+        let h = [before_a_break()];
+        assert_eq!(on_day(52 * 7, &h, &Athlete::default()).weight_kg, 52.5);
+    }
+
+    #[test]
+    fn a_light_lift_is_never_cut_past_35_percent() {
+        // 10 weeks off: 10.5% of 5 kg leaves 4.5 kg, and 2.5 kg would be 50%
+        // lighter, so 5 kg again.
+        let h = [at(0, session("bench-press", &[(5.0, 8, Some(2)); 3]))];
+        let t = on_day(70, &h, &Athlete::default());
+        let step = Step::Comeback {
+            weeks: 10,
+            lighter_pct: 0,
+        };
+        assert_eq!((t.weight_kg, t.step), (5.0, step));
+    }
+
+    #[test]
+    fn a_lighter_usual_target_stays() {
+        // Short of the range twice: 10% lighter beats repeating 80 kg.
+        let h = [
+            at(0, session("bench-press", &[(80.0, 5, Some(0)); 3])),
+            at(1, session("bench-press", &[(80.0, 5, Some(0)); 3])),
+        ];
+        let t = on_day(22, &h, &Athlete::default());
+        assert_eq!((t.weight_kg, t.step), (72.5, Step::Reduce));
+    }
+
+    #[test]
+    fn a_deload_counts_as_training_for_the_break() {
+        let mut deload = at(9, session("bench-press", &[(72.5, 8, Some(4)); 2]));
+        deload.deload = true;
+        let h = [before_a_break(), deload];
+        assert_eq!(on_day(70, &h, &Athlete::default()).step, Step::AddReps);
+    }
+
+    #[test]
+    fn after_a_comeback_the_weight_climbs_back() {
+        let h = [
+            before_a_break(),
+            at(10, session("bench-press", &[(70.0, 8, Some(3)); 3])),
+        ];
+        let t = on_day(73, &h, &Athlete::default());
+        assert_eq!((t.weight_kg, t.reps, t.step), (72.5, 8, Step::Climb));
+    }
+
+    fn on(step: Step, weight_kg: f32) -> Target {
+        Target {
+            weight_kg,
+            reps: 8,
+            step,
+        }
+    }
+
+    fn set_1(weight_kg: f32, reps: u8) -> SetLog {
+        SetLog {
+            weight_kg,
+            reps,
+            done: true,
+            ..SetLog::default()
+        }
+    }
+
+    const BACK: Step = Step::Comeback {
+        weeks: 10,
+        lighter_pct: 13,
+    };
+
+    #[test]
+    fn set_1_is_open_only_after_a_break_or_on_a_climb() {
+        assert!(BACK.open_first_set() && Step::Climb.open_first_set());
+        assert!(!Step::AddReps.open_first_set() && !Step::AddWeight.open_first_set());
+    }
+
+    #[test]
+    fn set_1_three_reps_short_lightens_the_rest() {
+        let p = planned("bench-press");
+        let t = after_first_set(&p, &on(BACK, 70.0), &set_1(70.0, 5)).unwrap();
+        let step = Step::AfterFirstSet { heavier: false };
+        assert_eq!(
+            t,
+            Target {
+                weight_kg: 67.5,
+                reps: 8,
+                step
+            }
+        );
+        assert_eq!(
+            t.reason(&p),
+            "Set 1 fell 3 or more reps short: about 5% lighter for the rest."
+        );
+    }
+
+    #[test]
+    fn set_1_four_reps_past_the_target_makes_the_rest_heavier() {
+        let p = planned("bench-press");
+        let t = after_first_set(&p, &on(Step::Climb, 70.0), &set_1(70.0, 12)).unwrap();
+        let step = Step::AfterFirstSet { heavier: true };
+        assert_eq!(
+            t,
+            Target {
+                weight_kg: 72.5,
+                reps: 8,
+                step
+            }
+        );
+        assert_eq!(
+            t.reason(&p),
+            "Set 1 went 4 or more reps past the target: about 5% heavier for the rest."
+        );
+    }
+
+    #[test]
+    fn set_1_close_to_the_target_changes_nothing() {
+        let p = planned("bench-press");
+        for reps in [6, 11] {
+            assert_eq!(
+                after_first_set(&p, &on(BACK, 70.0), &set_1(70.0, reps)),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn set_1_changes_nothing_on_a_usual_day_or_at_another_weight() {
+        let p = planned("bench-press");
+        let usual = on(Step::AddReps, 70.0);
+        assert_eq!(after_first_set(&p, &usual, &set_1(70.0, 4)), None);
+        assert_eq!(after_first_set(&p, &on(BACK, 70.0), &set_1(72.5, 4)), None);
     }
 }

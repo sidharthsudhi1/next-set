@@ -164,8 +164,9 @@ fn fresh_sets(
     history: &[WorkoutLog],
     athlete: &Athlete,
     count: u8,
+    now_ms: i64,
 ) -> Vec<SetLog> {
-    let t = next_target(pe, history, athlete);
+    let t = next_target(pe, history, athlete, now_ms);
     vec![
         SetLog {
             weight_kg: t.weight_kg,
@@ -198,7 +199,7 @@ impl WorkoutLog {
                 if let Some(r) = readiness.filter(|_| !deload) {
                     planned.sets = r.sets(pe.sets);
                 }
-                let mut sets = fresh_sets(&planned, history, athlete, planned.sets);
+                let mut sets = fresh_sets(&planned, history, athlete, planned.sets, now_ms);
                 if deload {
                     for s in &mut sets {
                         s.weight_kg = deload_kg(s.weight_kg, &pe.exercise_id);
@@ -242,7 +243,7 @@ impl WorkoutLog {
             e.swapped_from = (plan_id != exercise_id).then_some(plan_id);
             e.planned.exercise_id = exercise_id.to_string();
             let count = e.sets.len().clamp(1, usize::from(u8::MAX)) as u8;
-            e.sets = fresh_sets(&e.planned, history, athlete, count);
+            e.sets = fresh_sets(&e.planned, history, athlete, count, self.started_ms);
         }
     }
 
