@@ -307,7 +307,7 @@ pub fn next_target(
 
     let inc = increment_kg(&planned.exercise_id);
     let off_ms = last_trained_ms(history, &planned.exercise_id).map_or(0, |ms| now_ms - ms);
-    if off_ms >= 14 * DAY_MS {
+    let comeback = (off_ms >= 14 * DAY_MS).then(|| {
         // Back after a break: the last weight again, and after 4 weeks lighter
         // by the strength likely lost, about 1.5% a week past the third
         // (2.25% from 65), at most 35%.
@@ -322,19 +322,21 @@ pub fn next_target(
             0.0
         };
         let kg = if cut > 0.0 {
-            (((weight * (1.0 - cut)) / inc).floor() * inc).max(inc)
+            // Down to a plate to err light, but never past the 35% cap.
+            let floor = ((weight * (1.0 - cut)) / inc).floor() * inc;
+            floor.max((weight * 0.65 / inc).ceil() * inc).min(weight)
         } else {
             weight
         };
-        return Target {
+        Target {
             weight_kg: kg,
             reps: first_reps.clamp(planned.rep_min, planned.rep_max),
             step: Step::Comeback {
                 weeks: (off_ms / (7 * DAY_MS)).min(255) as u8,
                 lighter_pct: ((1.0 - kg / weight) * 100.0).round() as u8,
             },
-        };
-    }
+        }
+    });
 
     let topped = last.iter().all(|s| s.reps >= planned.rep_max);
     // The first set decides: later sets are tired sets, and most lifters
@@ -376,10 +378,15 @@ pub fn next_target(
     } else {
         (weight, (first_reps + 1).min(planned.rep_max), Step::AddReps)
     };
-    Target {
+    let usual = Target {
         weight_kg,
         reps,
         step,
+    };
+    // After a break, never heavier than the comeback weight.
+    match comeback {
+        Some(back) if back.weight_kg <= usual.weight_kg => back,
+        _ => usual,
     }
 }
 
@@ -1192,9 +1199,33 @@ mod tests {
 
     #[test]
     fn the_cut_stops_at_35_percent() {
-        // 52 kg after a year off, then down to a plate.
+        // 52 kg after a year off: down to 50 would pass the cap, so 52.5.
         let h = [before_a_break()];
-        assert_eq!(on_day(52 * 7, &h, &Athlete::default()).weight_kg, 50.0);
+        assert_eq!(on_day(52 * 7, &h, &Athlete::default()).weight_kg, 52.5);
+    }
+
+    #[test]
+    fn a_light_lift_is_never_cut_past_35_percent() {
+        // 10 weeks off: 10.5% of 5 kg leaves 4.5 kg, and 2.5 kg would be 50%
+        // lighter, so 5 kg again.
+        let h = [at(0, session("bench-press", &[(5.0, 8, Some(2)); 3]))];
+        let t = on_day(70, &h, &Athlete::default());
+        let step = Step::Comeback {
+            weeks: 10,
+            lighter_pct: 0,
+        };
+        assert_eq!((t.weight_kg, t.step), (5.0, step));
+    }
+
+    #[test]
+    fn a_lighter_usual_target_stays() {
+        // Short of the range twice: 10% lighter beats repeating 80 kg.
+        let h = [
+            at(0, session("bench-press", &[(80.0, 5, Some(0)); 3])),
+            at(1, session("bench-press", &[(80.0, 5, Some(0)); 3])),
+        ];
+        let t = on_day(22, &h, &Athlete::default());
+        assert_eq!((t.weight_kg, t.step), (72.5, Step::Reduce));
     }
 
     #[test]
