@@ -443,9 +443,6 @@ enum Comeback {
     /// Proposed: hold 2-4 weeks, then lighter by 1.5%/week past 3 weeks
     /// (2.25%/week at 65+), at most 25%.
     Proposed,
-    /// Proposed, plus a fast climb: while below the old weight, a session
-    /// with every target hit jumps 5% instead of one rep.
-    ProposedClimb,
     /// One flat rule: 10% lighter after any break over 3 weeks.
     Flat10,
     /// Knows the exact strength lost and scales the weight by it.
@@ -526,7 +523,7 @@ fn comeback_run(
                 Comeback::Now => None,
                 Comeback::Flat10 => (gap_weeks > 3.0).then_some(0.10),
                 Comeback::Oracle => Some(lost),
-                Comeback::Proposed | Comeback::ProposedClimb => {
+                Comeback::Proposed => {
                     if gap_weeks < 2.0 {
                         None
                     } else if gap_weeks <= 4.0 {
@@ -540,21 +537,6 @@ fn comeback_run(
             if let Some(c) = cut {
                 kg = ((last_kg * (1.0 - c)) / inc).floor() * inc;
                 reps = last_reps.clamp(p.rep_min, p.rep_max);
-            }
-        } else if policy == Comeback::ProposedClimb {
-            let last = &history.last().unwrap().exercises[0];
-            let last_kg = last
-                .sets
-                .iter()
-                .map(|x| x.weight_kg as f64)
-                .fold(0.0, f64::max);
-            let hit = last.sets.iter().all(|x| x.reps >= last.sets[0].reps)
-                && last.sets[0].reps >= p.rep_min;
-            if last_kg < peak_kg && hit && matches!(t.step, Step::AddReps | Step::AddWeight) {
-                kg = (((last_kg * 1.05) / inc).round() * inc)
-                    .max(last_kg + inc)
-                    .min(peak_kg);
-                reps = last.sets[0].reps;
             }
         }
         let tally = if s < 3 { &mut first3 } else { &mut scratch };
@@ -618,7 +600,6 @@ fn section_comeback() {
             for (pname, pol) in [
                 ("now", Comeback::Now),
                 ("proposed", Comeback::Proposed),
-                ("proposed + fast climb", Comeback::ProposedClimb),
                 ("flat -10%", Comeback::Flat10),
                 ("oracle", Comeback::Oracle),
             ] {
@@ -649,7 +630,6 @@ fn section_comeback() {
         for (pname, pol) in [
             ("now", Comeback::Now),
             ("proposed", Comeback::Proposed),
-            ("proposed + fast climb", Comeback::ProposedClimb),
             ("flat -10%", Comeback::Flat10),
         ] {
             let r = comeback_row(pol, 10.0, rate, false, n, 9000);
@@ -1038,6 +1018,18 @@ mod targets {
         );
     }
 
+    /// T3 again, with the comeback cut still a prototype (`Comeback::Proposed`)
+    /// until Phase 2: the engine's climb must win back what the cut costs.
+    #[test]
+    fn t3_with_the_cut_the_climb_keeps_the_gain() {
+        let r = comeback_row(Comeback::Proposed, 10.0, 0.0125, false, N, 5000);
+        assert!(
+            r.gain_after >= NOW_10_WEEKS[3] - 0.5,
+            "{:.2}%",
+            r.gain_after
+        );
+    }
+
     #[test]
     fn t4_a_break_under_2_weeks_changes_nothing() {
         // `back_after(1.0, _)` leaves 10 days between sessions.
@@ -1063,7 +1055,6 @@ mod targets {
     }
 
     #[test]
-    #[ignore = "Phase 1: RIR counts both ways"]
     fn t7_logging_rir_costs_almost_no_strength() {
         let blank = gain(RirPolicy::Blank, 1.0, 1.0, 0.0012);
         let logged = gain(RirPolicy::AsLogged, 1.0, 1.0, 0.0012);
@@ -1074,7 +1065,6 @@ mod targets {
     }
 
     #[test]
-    #[ignore = "Phase 1: RIR counts both ways"]
     fn t8_logging_rir_costs_a_novice_almost_no_strength() {
         let blank = gain(RirPolicy::Blank, 1.0, 1.0, 0.0036);
         let logged = gain(RirPolicy::AsLogged, 1.0, 1.0, 0.0036);

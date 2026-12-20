@@ -32,8 +32,12 @@ pub const RULES: &str = "\
 - Rest at least 90 seconds between sets (Singer 2024).
 - Weekly volume counts a set fully for its main muscle and half for each helper muscle.
 - Progression: one more rep each session inside the rep range; once every set reaches the top \
-with reps in reserve, add the smallest load step (2.5 kg, or the next dumbbell); about 10% lighter \
-after missing the bottom of the range twice in a row (ACSM 2009, Graham and Cleather 2021).
+with reps in reserve, add the smallest load step (2.5 kg, or the next dumbbell), or two steps, at most \
+10% heavier, when every set was logged at the most reps in reserve planned; below a weight lifted in \
+the last 16 weeks, about 5% heavier each session back up to it; about 10% lighter after missing the \
+bottom of the range twice in a row (ACSM 2009, Graham and Cleather 2021). Only the first, freshest \
+set's reps in reserve can hold the weight back, since lifters guess about one rep fewer than they \
+have (Halperin et al. 2022).
 - Warm-up sets don't count toward volume, records or progression; drop sets count toward volume only.
 - Every workout starts with a general warm-up of about 8 minutes: 5 minutes of easy cardio, then up to \
 three full-range moves for the day's lifts, no long held stretches; warming up improved performance in 79% \
