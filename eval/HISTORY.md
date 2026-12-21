@@ -59,3 +59,11 @@ Every run in this table was `--repeat 3` against the production Worker. The base
 | 2026-12-16 | 3edc15f | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 51/60 good (85%) | 0.9 s, 1.5 s | 1, 1 | 0.010¢ | eval/results/2026-12-16T14-04-32.984Z.json |
 | 2026-12-17 | 3edc15f | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 54/60 good (90%) | 1.0 s, 1.8 s | 1, 1 | 0.010¢ | eval/results/2026-12-17T08-44-05.180Z.json |
 | 2026-12-17 | b469f74 | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 24/25 passed every run; critical 13/14; runs 74/75 | 4.3 s, 13.3 s | 4, 7 | 0.038¢ | eval/results/2026-12-17T10-42-40.880Z.json |
+| 2026-12-20 | 93de695 | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 25/26 passed every run; critical 13/14; runs 77/78 | 3.1 s, 6.8 s | 4, 7 | 0.040¢ | eval/results/2026-12-20T11-15-24.714Z.json |
+| 2026-12-20 | 93de695 | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 50/60 good (83%) | 0.7 s, 1.4 s | 1, 1 | 0.011¢ | eval/results/2026-12-20T11-17-29.863Z.json |
+| 2026-12-20 | 20a42fd | scenarios, /agent, rejudged | deepseek-ai/DeepSeek-V4-Flash-0731 | 24/26 passed every run; critical 13/14; runs 75/78 | 3.1 s, 6.8 s | 4, 7 | 0.040¢ | eval/results/2026-12-20T11-46-35.153Z.json |
+| 2026-12-21 | b77ac16 | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 24/26 passed every run; critical 13/14; runs 75/78 | 3.0 s, 6.4 s | 4, 7 | 0.040¢ | eval/results/2026-12-21T04-00-38.233Z.json |
+| 2026-12-21 | b77ac16 | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 49/60 good (82%) | 0.9 s, 1.4 s | 1, 1 | 0.011¢ | eval/results/2026-12-21T04-02-44.296Z.json |
+| 2026-12-21 | 4d66bcf | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 55/60 good (92%) | 0.9 s, 1.4 s | 1, 1 | 0.010¢ | eval/results/2026-12-21T05-05-42.827Z.json |
+| 2026-12-21 | 676da13 | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 58/60 good (97%) | 0.9 s, 1.3 s | 1, 1 | 0.010¢ | eval/results/2026-12-21T05-19-44.065Z.json |
+| 2026-12-21 | 676da13 | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 26/26 passed every run; critical 14/14; runs 78/78 | 3.3 s, 6.2 s | 4, 6 | 0.038¢ | eval/results/2026-12-21T05-25-59.540Z.json |
