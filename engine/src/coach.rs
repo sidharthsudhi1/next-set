@@ -39,7 +39,8 @@ bottom of the range twice in a row (ACSM 2009, Graham and Cleather 2021). Only t
 set's reps in reserve can hold the weight back, since lifters guess about one rep fewer than they \
 have (Halperin et al. 2022).
 - Back after 2+ weeks off a lift: the same weight; past 4 weeks, 1.5% lighter a week past the third (2.25% \
-from 65), at most 35% (Bosquet et al. 2013).
+from 65), at most 35% (Bosquet et al. 2013). After a break or on a climb, set 1 is open, to about 2 reps left; \
+3+ reps short or 4+ past the target, the app offers the rest about 5% lighter or heavier.
 - Warm-up sets don't count toward volume, records or progression; drop sets count toward volume only.
 - Every workout starts with a general warm-up of about 8 minutes: 5 minutes of easy cardio, then up to \
 three full-range moves for the day's lifts, no long held stretches; warming up improved performance in 79% \
@@ -486,11 +487,18 @@ mod tests {
         }
     }
 
-    /// The app doesn't show the open set 1 until Phase 3, and with it in the
-    /// rules the checker flagged good drafts d05 and d19 every run.
+    /// Only after a break or on a climb, and only an offer: a rule that read
+    /// as every session flagged good drafts d05 and d19 (eval, 20 Dec 2026).
     #[test]
-    fn the_rules_leave_out_the_open_set_for_now() {
-        assert!(!RULES.contains("open set"), "{RULES}");
+    fn the_rules_give_the_open_set_and_its_offer() {
+        assert!(
+            RULES.contains("After a break or on a climb, set 1 is open, to about 2 reps left"),
+            "{RULES}"
+        );
+        assert!(
+            RULES.contains("the app offers the rest about 5% lighter or heavier"),
+            "{RULES}"
+        );
     }
 
     /// Without the rate the model guesses it: "about 10% lighter" (eval, 20 Dec 2026).

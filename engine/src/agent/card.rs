@@ -1,5 +1,5 @@
 //! The athlete card: the data every agent call sees. It stays short (about
-//! 6,000 characters for a typical athlete), since the tools give details on
+//! 6,200 characters for a typical athlete), since the tools give details on
 //! request. Notes carry the short ids (n1, n2…) that the note tools take.
 
 use super::Intent;
@@ -310,12 +310,13 @@ mod tests {
         );
     }
 
+    /// 6,000 until the open set 1 joined the rules (Phase 3 of progression).
     #[test]
-    fn the_default_athletes_card_fits_in_6000_characters() {
+    fn the_default_athletes_card_fits_in_6200_characters() {
         let d = with_note(athlete(3, 1));
         for intent in Intent::ALL {
             let n = card_for(&d, intent).chars().count();
-            assert!(n <= 6_000, "{intent:?}: {n} characters");
+            assert!(n <= 6_200, "{intent:?}: {n} characters");
         }
     }
 
