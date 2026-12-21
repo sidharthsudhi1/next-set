@@ -2,7 +2,7 @@
 
 use crate::block::{deload_dose, deload_kg};
 use crate::program::{PlannedExercise, Session};
-use crate::progression::next_target;
+use crate::progression::{Step, Target, after_first_set, next_target};
 use crate::standards::Athlete;
 use serde::{Deserialize, Serialize};
 
@@ -85,6 +85,69 @@ pub struct ExerciseLog {
     /// The plan's exercise, when this one was swapped in for today.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swapped_from: Option<String>,
+}
+
+/// What an open set 1 showed: a weight for the sets still to do, and why.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offer {
+    pub weight_kg: f32,
+    /// "Set 1: 3 reps short of the target."
+    pub why: String,
+}
+
+impl ExerciseLog {
+    /// Set 1: the first working set.
+    fn set_1(&self) -> Option<usize> {
+        self.sets.iter().position(|s| s.kind.is_normal())
+    }
+
+    /// While an open set 1 (`Step::open_first_set`) is still to do: how far
+    /// to take it.
+    pub fn open_set_note(&self, target: &Target) -> Option<&'static str> {
+        let first = &self.sets[self.set_1()?];
+        (target.step.open_first_set() && !first.done)
+            .then_some("Set 1: as many reps as you can, stopping with about 2 left.")
+    }
+
+    /// After an open set 1 well off `target` (`after_first_set`): the weight
+    /// for the working sets still to do. None once one of them is done, or
+    /// when they all have that weight.
+    pub fn first_set_offer(&self, target: &Target) -> Option<Offer> {
+        let i = self.set_1()?;
+        let first = &self.sets[i];
+        if !first.done {
+            return None;
+        }
+        let t = after_first_set(&self.planned, target, first)?;
+        let rest: Vec<&SetLog> = self.sets[i + 1..]
+            .iter()
+            .filter(|s| s.kind.is_normal())
+            .collect();
+        if rest.iter().any(|s| s.done) || rest.iter().all(|s| s.weight_kg == t.weight_kg) {
+            return None;
+        }
+        let off = first.reps.abs_diff(target.reps);
+        let why = if matches!(t.step, Step::AfterFirstSet { heavier: true }) {
+            format!("Set 1: {off} reps past the target.")
+        } else {
+            format!("Set 1: {off} reps short of the target.")
+        };
+        Some(Offer {
+            weight_kg: t.weight_kg,
+            why,
+        })
+    }
+
+    /// Puts `kg` on the working sets still to do.
+    pub fn use_weight(&mut self, kg: f32) {
+        for s in self
+            .sets
+            .iter_mut()
+            .filter(|s| s.kind.is_normal() && !s.done)
+        {
+            s.weight_kg = kg;
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -654,6 +717,104 @@ mod tests {
         w.remove_exercise(0);
         w.remove_exercise(3);
         assert_eq!(w.exercises.len(), 1);
+    }
+
+    /// Bench press after 10 weeks off: 70 kg × 8, set 1 open; three sets to do.
+    fn back_on_bench() -> (ExerciseLog, Target) {
+        let mut e = workout("bench-press", vec![]).exercises.remove(0);
+        e.sets = vec![
+            SetLog {
+                weight_kg: 70.0,
+                reps: 8,
+                ..SetLog::default()
+            };
+            3
+        ];
+        let t = Target {
+            weight_kg: 70.0,
+            reps: 8,
+            step: Step::Comeback {
+                weeks: 10,
+                lighter_pct: 13,
+            },
+        };
+        (e, t)
+    }
+
+    fn log_set_1(e: &mut ExerciseLog, si: usize, reps: u8) {
+        e.sets[si].reps = reps;
+        e.sets[si].done = true;
+    }
+
+    #[test]
+    fn an_open_set_1_says_so_until_it_is_done() {
+        let (mut e, t) = back_on_bench();
+        let note = Some("Set 1: as many reps as you can, stopping with about 2 left.");
+        assert_eq!(e.open_set_note(&t), note);
+        // A usual day: no open set.
+        let usual = Target {
+            step: Step::AddReps,
+            ..t
+        };
+        assert_eq!(e.open_set_note(&usual), None);
+        // Set 1 is the first working set, after any warm-up.
+        e.sets[0].kind = SetKind::Warmup;
+        e.sets[0].done = true;
+        assert_eq!(e.open_set_note(&t), note);
+        log_set_1(&mut e, 1, 8);
+        assert_eq!(e.open_set_note(&t), None);
+    }
+
+    #[test]
+    fn set_1_well_off_the_target_offers_a_weight_for_the_rest() {
+        let (mut e, t) = back_on_bench();
+        assert_eq!(e.first_set_offer(&t), None);
+        log_set_1(&mut e, 0, 5);
+        assert_eq!(
+            e.first_set_offer(&t),
+            Some(Offer {
+                weight_kg: 67.5,
+                why: "Set 1: 3 reps short of the target.".into()
+            })
+        );
+        log_set_1(&mut e, 0, 12);
+        assert_eq!(
+            e.first_set_offer(&t),
+            Some(Offer {
+                weight_kg: 72.5,
+                why: "Set 1: 4 reps past the target.".into()
+            })
+        );
+        log_set_1(&mut e, 0, 6);
+        assert_eq!(e.first_set_offer(&t), None);
+        let usual = Target {
+            step: Step::AddReps,
+            ..t
+        };
+        log_set_1(&mut e, 0, 5);
+        assert_eq!(e.first_set_offer(&usual), None);
+    }
+
+    #[test]
+    fn the_offer_ends_once_used_or_once_set_2_is_done() {
+        let (mut e, t) = back_on_bench();
+        log_set_1(&mut e, 0, 5);
+        e.sets.push(SetLog {
+            weight_kg: 50.0,
+            kind: SetKind::Drop,
+            ..SetLog::default()
+        });
+        e.use_weight(67.5);
+        let kg: Vec<f32> = e.sets.iter().map(|s| s.weight_kg).collect();
+        // Set 1 stays as lifted, and a drop set keeps its own weight.
+        assert_eq!(kg, [70.0, 67.5, 67.5, 50.0]);
+        assert!(e.sets.iter().all(|s| s.kind != SetKind::Warmup));
+        assert_eq!(e.first_set_offer(&t), None);
+
+        let (mut e, t) = back_on_bench();
+        log_set_1(&mut e, 0, 5);
+        log_set_1(&mut e, 1, 8);
+        assert_eq!(e.first_set_offer(&t), None);
     }
 
     #[test]

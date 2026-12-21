@@ -887,8 +887,9 @@ fn WorkoutTag(
             ))
         })
     });
-    // Why each exercise's target, worked out once per change of exercises:
-    // the history behind it doesn't change during a workout.
+    // Each exercise's target (none in a deload) and why, worked out once per
+    // change of exercises: the history behind it doesn't change during a
+    // workout.
     let ids = Memo::new(move |_| {
         state.with(|d| {
             d.active.as_ref().map_or_else(Vec::new, |w| {
@@ -899,7 +900,7 @@ fn WorkoutTag(
             })
         })
     });
-    let reasons = Memo::new(move |_| {
+    let targets = Memo::new(move |_| {
         ids.track();
         state.with_untracked(|d| {
             d.active.as_ref().map_or_else(Vec::new, |w| {
@@ -907,19 +908,51 @@ fn WorkoutTag(
                     .iter()
                     .map(|e| {
                         if w.deload {
-                            "Deload week: lighter, so fatigue drops.".to_string()
+                            (None, "Deload week: lighter, so fatigue drops.".to_string())
                         } else {
-                            next_target(&e.planned, &d.logs, &d.athlete(w.started_ms), w.started_ms)
-                                .reason(&e.planned)
+                            let t = next_target(
+                                &e.planned,
+                                &d.logs,
+                                &d.athlete(w.started_ms),
+                                w.started_ms,
+                            );
+                            let why = t.reason(&e.planned);
+                            (Some(t), why)
                         }
                     })
-                    .collect()
+                    .collect::<Vec<_>>()
             })
         })
     });
     let why = move || {
         let (ei, _) = next_set.get()?;
-        reasons.with(|r| r.get(ei).cloned())
+        targets.with(|r| r.get(ei).map(|t| t.1.clone()))
+    };
+    // The next set's exercise, with its target.
+    let next_exercise = move || {
+        let (ei, _) = next_set.get()?;
+        let t = targets.with(|r| r.get(ei).and_then(|t| t.0.clone()))?;
+        Some((ei, t))
+    };
+    // How far to take an open set 1, while it's still to do.
+    let open_note = move || {
+        let (ei, t) = next_exercise()?;
+        state.with(|d| d.active.as_ref()?.exercises.get(ei)?.open_set_note(&t))
+    };
+    // What an open set 1 showed, offered for the sets after it until one is done.
+    let offer = Memo::new(move |_| {
+        let (ei, t) = next_exercise()?;
+        state.with(|d| d.active.as_ref()?.exercises.get(ei)?.first_set_offer(&t))
+    });
+    let use_offer = move |_| {
+        let (Some((ei, _)), Some(o)) = (next_set.get_untracked(), offer.get_untracked()) else {
+            return;
+        };
+        state.update(|d| {
+            if let Some(e) = d.active.as_mut().and_then(|w| w.exercises.get_mut(ei)) {
+                e.use_weight(o.weight_kg);
+            }
+        });
     };
     let shows = Memo::new(move |_| match timer.left_ms() {
         Some(ms) if ms > 0.0 => Shows::Rest((ms / 1000.0).ceil() as i64),
@@ -990,11 +1023,14 @@ fn WorkoutTag(
         Shows::Done => "Finish when you're ready.".to_string(),
     };
     // Said once per change, not every second of the countdown.
-    let announce = move || match shows.get() {
-        Shows::Set | Shows::Rest(_) => String::new(),
+    let announce = Memo::new(move |_| match shows.get() {
+        Shows::Set | Shows::Rest(_) => offer
+            .get()
+            .map(|o| format!("{} Use {} kg for the rest?", o.why, fmt_kg(o.weight_kg)))
+            .unwrap_or_default(),
         Shows::Go => format!("Rest over. {}", next_line().unwrap_or_default()),
         Shows::Done => "All sets logged.".to_string(),
-    };
+    });
 
     let num = NodeRef::<P>::new();
     let roll_key = Memo::new(move |_| {
@@ -1025,32 +1061,55 @@ fn WorkoutTag(
             </p>
             <p class="tag-sub">{sub}</p>
             // One fixed-height row, so the Tag never changes size and the
-            // list under it never jumps: the reason on a set, the rest
-            // controls while resting.
+            // list under it never jumps: what set 1 showed, even while
+            // resting, so the plates can change; else the reason on a set,
+            // the rest controls while resting.
             <div class="tag-row">
                 <Show
-                    when=resting
+                    when=move || offer.with(Option::is_some)
                     fallback=move || {
                         view! {
-                            <p class="tag-why">
-                                {move || warm_note.get().or_else(|| (shows.get() != Shows::Done).then(why).flatten())}
-                            </p>
+                            <Show
+                                when=resting
+                                fallback=move || {
+                                    view! {
+                                        <p class="tag-why">
+                                            {move || {
+                                                warm_note
+                                                    .get()
+                                                    .or_else(|| {
+                                                        (shows.get() != Shows::Done)
+                                                            .then(|| open_note().map(str::to_string).or_else(why))
+                                                            .flatten()
+                                                    })
+                                            }}
+                                        </p>
+                                    }
+                                }
+                            >
+                                <div class="tag-actions">
+                                    <button on:click=move |_| timer.adjust(-15)>
+                                        "−15 s"
+                                    </button>
+                                    <button on:click=move |_| timer.adjust(15)>
+                                        "+15 s"
+                                    </button>
+                                    <button on:click=move |_| timer.stop()>"Skip rest"</button>
+                                </div>
+                            </Show>
                         }
                     }
                 >
-                    <div class="tag-actions">
-                        <button on:click=move |_| timer.adjust(-15)>
-                            "−15 s"
+                    <div class="tag-offer">
+                        <p class="tag-why">{move || offer.get().map(|o| o.why)}</p>
+                        <button on:click=use_offer>
+                            {move || offer.get().map(|o| format!("Use {} kg", fmt_kg(o.weight_kg)))}
                         </button>
-                        <button on:click=move |_| timer.adjust(15)>
-                            "+15 s"
-                        </button>
-                        <button on:click=move |_| timer.stop()>"Skip rest"</button>
                     </div>
                 </Show>
             </div>
             <p class="sr-only" aria-live="polite">
-                {announce}
+                {move || announce.get()}
             </p>
         </section>
     }
@@ -1547,6 +1606,18 @@ fn SetRow(
     let menus = expect_context::<Menus>();
     let focus = expect_context::<Focus>();
     let reps_input = NodeRef::<Input>::new();
+    let weight_input = NodeRef::<Input>::new();
+    // A weight can change from outside its field: the weight for the rest
+    // that set 1 offers. Typing stores what is typed, so a field that already
+    // says the set's weight is left alone.
+    let kg = Memo::new(move |_| state.with(|d| get_set(d, ei, si).map(|s| s.weight_kg)));
+    Effect::new(move |_| {
+        if let (Some(kg), Some(el)) = (kg.get(), weight_input.get())
+            && parse_num(&el.value()).unwrap_or(0.0) != kg
+        {
+            el.set_value(&if kg > 0.0 { fmt_kg(kg) } else { String::new() });
+        }
+    });
     // Going into a field selects what is in it, so typing replaces the
     // pre-filled weight or reps. The mouseup that ends the tap would put a
     // caret back in place of the selection, so the first one is cancelled;
@@ -1718,6 +1789,7 @@ fn SetRow(
                     on:focus:target=select_all
                     on:mouseup=keep_selection
                     on:blur=settle
+                    node_ref=weight_input
                     value=weight_text
                     on:input:target=move |ev| {
                         let kg = parse_num(&ev.target().value()).unwrap_or(0.0);

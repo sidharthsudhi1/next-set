@@ -954,12 +954,32 @@ main.workout {
   gap: 6px;
 }
 
-.tag-actions button {
+.tag-actions button,
+.tag-offer button {
   padding: 8px 4px;
   background: transparent;
   border-color: var(--tag-muted);
   color: var(--tag-ink);
   font-weight: 700;
+}
+
+/* What set 1 showed, and the weight to use for the rest. */
+.tag-offer {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-offer .tag-why {
+  flex: 1;
+}
+
+.tag-offer button {
+  flex: none;
+  align-self: stretch;
+  padding-inline: 12px;
 }
 
 .wk-bar {
