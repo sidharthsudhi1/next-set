@@ -383,6 +383,35 @@ test('a check answer that is not a usable verdict counts as a pass', () => {
   }
 });
 
+// Fixes from the coach eval of 21 Dec 2026: the checker answered "revise",
+// then found while writing the fix that the words were right.
+test('a problem whose own fix calls the words fine is dropped, and a revise left with none passes', () => {
+  const usage = { total_tokens: 5 };
+  const verdict = (v) => said(JSON.stringify(v));
+  const real = { rule: 'R1', quote: 'You can still do Lower A', fix: 'No change was proposed; name no planned session.' };
+  const fine = [
+    'Chest is indeed the lowest at 3 of 10 sets, so this is accurate.',
+    'The evidence shows add_note saved n1, so this is fine; no problem.',
+    'The evidence shows quads 10→8, hamstrings 10→7, calves 10→4, abs 10→4, so the numbers match; no issue.',
+    'The evidence shows Chest is at 3 of 10 sets, so the statement is correct.',
+  ].map((fix) => ({ rule: 'R1', quote: 'Chest is the lowest', fix }));
+  assert.deepEqual(shapeResponse(check, verdict({ verdict: 'revise', problems: [fine[0], real] })), {
+    verdict: 'revise',
+    problems: [real],
+    fallback: false,
+    usage,
+  });
+  assert.deepEqual(shapeResponse(check, verdict({ verdict: 'revise', problems: fine.slice(1) })), {
+    verdict: 'pass',
+    problems: [],
+    fallback: false,
+    usage,
+  });
+  // "Correct" as a verb, in a real fix, keeps it.
+  const verb = { ...real, fix: 'Correct the count: 3 sessions are left, not 4.' };
+  assert.deepEqual(shapeResponse(check, verdict({ verdict: 'revise', problems: [verb] })).problems, [verb]);
+});
+
 // The route itself, through the Worker, with the model service mocked.
 const SITE = 'https://sidharthsudhi1.github.io';
 const KEY = 'test-deepinfra-key';
