@@ -164,6 +164,11 @@ test('the checker fails what would mislead, not wording, and keeps its answer sh
   );
   assert.match(CHECKER, /Offering a change, or saying what the app would do if the athlete asks for one/);
   assert.match(CHECKER, /Quote at most 12 words, and give each fix in one short sentence/);
+  // Good drafts were sent back for quotes the checker's own fix called accurate (eval, 21 Dec 2026).
+  assert.match(
+    CHECKER,
+    /^List only words that break a rule\. A quote you check and find accurate is not a problem: leave it out, and when no problem is left, the verdict is pass\.$/m,
+  );
   assert.match(CHECKER, /Loose wording for a proposed change, such as "the app rebuilt", when the draft also says it is proposed and nothing changes until they tap Apply/);
   // The examples follow the rules they teach.
   for (const [, quote] of CHECKER.matchAll(/"quote": "([^"]*)"/g)) {
