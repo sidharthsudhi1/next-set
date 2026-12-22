@@ -1188,13 +1188,17 @@ button.link {
 .ex-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
 }
 
 .ex-foot button.small {
   margin-top: 0;
+}
+
+/* "+ Add set" and "Later" together on the left, the link on the right. */
+.ex-foot details.why {
+  margin-left: auto;
 }
 
 details.why {
