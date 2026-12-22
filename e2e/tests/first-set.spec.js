@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, open, makePlan, stored, seed, startSession, logSet, DAY } from './helpers.js';
+import { test, expect, open, makePlan, stored, seed, startSession, logSet, doRampSets, DAY } from './helpers.js';
 
-// The Tag's reason row: why this target, or what set 1 showed.
+// The Tag's reason row: why this target, or what set 1 showed. The bench
+// starts with one ramp set, the empty bar, so set 1 is the second row.
 const why = (page) => page.locator('section.wk-tag .tag-why');
 const weights = (page) => page.getByLabel('Weight in kg');
 
@@ -28,47 +29,49 @@ test.describe('back after a break', () => {
   test.beforeEach(async ({ page }) => {
     await lastBench(page, 70);
     await startSession(page, 'Upper A');
+    await doRampSets(page);
     await expect(page.locator('section.wk-tag .tag-num')).toHaveText('70 kg × 8');
   });
 
   test('set 1 is open, and the reason shows once it is done', async ({ page }) => {
     await expect(why(page)).toHaveText('Set 1: as many reps as you can, stopping with about 2 left.');
-    await logSet(page, 0, { reps: 8 });
+    await logSet(page, 1, { reps: 8 });
     await page.getByRole('button', { name: 'Skip rest' }).click();
     await expect(why(page)).toHaveText('First time in 10 weeks: 13% lighter to ease back in.');
     await expect(page.getByRole('button', { name: /^Use / })).toHaveCount(0);
   });
 
   test('set 1 three reps short offers a lighter weight for the rest, used only on a tap', async ({ page }) => {
-    await logSet(page, 0, { reps: 5 });
+    await logSet(page, 1, { reps: 5 });
     // During the rest, while the plates can change.
     await expect(why(page)).toHaveText('Set 1: 3 reps short of the target.');
     await expect(page.locator('section.wk-tag [aria-live]')).toHaveText('Set 1: 3 reps short of the target. Use 67.5 kg for the rest?');
     const use = page.getByRole('button', { name: 'Use 67.5 kg' });
     await expect(use).toBeVisible();
-    await expect(weights(page).nth(1)).toHaveValue('70');
     await expect(weights(page).nth(2)).toHaveValue('70');
+    await expect(weights(page).nth(3)).toHaveValue('70');
 
     await use.click();
-    await expect(weights(page).nth(1)).toHaveValue('67.5');
     await expect(weights(page).nth(2)).toHaveValue('67.5');
+    await expect(weights(page).nth(3)).toHaveValue('67.5');
     await expect(use).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Skip rest' })).toBeVisible();
     await expect(page.locator('section.wk-tag .tag-sub')).toHaveText('Next: Bench Press, set 2 of 3 · 67.5 kg × 8');
     const sets = (await stored(page)).active.exercises[0].sets;
-    expect(sets.map((s) => [s.weight_kg, s.reps, !!s.done])).toEqual([[70, 5, true], [67.5, 8, false], [67.5, 8, false]]);
-    expect(sets.every((s) => !s.kind || s.kind === 'Normal')).toBe(true);
+    expect(sets.map((s) => [s.weight_kg, s.reps, !!s.done, s.kind ?? 'normal'])).toEqual([
+      [20, 8, true, 'warmup'], [70, 5, true, 'normal'], [67.5, 8, false, 'normal'], [67.5, 8, false, 'normal'],
+    ]);
   });
 
   test('set 1 four reps past the target offers a heavier weight', async ({ page }) => {
-    await logSet(page, 0, { reps: 12 });
+    await logSet(page, 1, { reps: 12 });
     await expect(why(page)).toHaveText('Set 1: 4 reps past the target.');
     await page.getByRole('button', { name: 'Use 72.5 kg' }).click();
-    await expect(weights(page).nth(1)).toHaveValue('72.5');
+    await expect(weights(page).nth(2)).toHaveValue('72.5');
   });
 
   test('set 1 close to the target offers nothing', async ({ page }) => {
-    await logSet(page, 0, { reps: 6 });
+    await logSet(page, 1, { reps: 6 });
     await expect(page.getByRole('button', { name: 'Skip rest' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Use / })).toHaveCount(0);
   });
@@ -76,7 +79,7 @@ test.describe('back after a break', () => {
   test('at 320 px the offer fits its row without sideways scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     const row = page.locator('section.wk-tag .tag-row');
-    await logSet(page, 0, { reps: 5 });
+    await logSet(page, 1, { reps: 5 });
     const use = page.getByRole('button', { name: 'Use 67.5 kg' });
     await expect(use).toBeVisible();
     // The row keeps its height, the button stays inside it, the reason
@@ -93,8 +96,9 @@ test.describe('back after a break', () => {
 test('on a usual day set 1 is not open, and a short set 1 offers nothing', async ({ page }) => {
   await lastBench(page, 1, 60);
   await startSession(page, 'Upper A');
+  await doRampSets(page);
   await expect(why(page)).toHaveText('One more rep than last time.');
-  await logSet(page, 0, { reps: 5 });
+  await logSet(page, 1, { reps: 5 });
   await page.getByRole('button', { name: 'Skip rest' }).click();
   await expect(why(page)).toHaveText('One more rep than last time.');
   await expect(page.getByRole('button', { name: /^Use / })).toHaveCount(0);
@@ -107,7 +111,8 @@ test.describe('accessibility (Chromium)', () => {
       await page.emulateMedia({ colorScheme: scheme });
       await lastBench(page, 70);
       await startSession(page, 'Upper A');
-      await logSet(page, 0, { reps: 5 });
+      await doRampSets(page);
+      await logSet(page, 1, { reps: 5 });
       await expect(page.getByRole('button', { name: 'Use 67.5 kg' })).toBeVisible();
       const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
       expect(scan.violations.map((v) => v.id)).toEqual([]);

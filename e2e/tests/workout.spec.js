@@ -1,4 +1,4 @@
-import { test, expect, open, tab, makePlan, stored, seed, startSession, logSet, stubDemos } from './helpers.js';
+import { test, expect, open, tab, makePlan, stored, seed, startSession, logSet, stubDemos, workingRows, doRampSets } from './helpers.js';
 
 const firstSets = async (page) => (await stored(page)).active.exercises[0].sets;
 
@@ -71,8 +71,9 @@ test('tapping a pre-filled field selects it, so typing replaces the value', asyn
   await page.getByRole('button', { name: 'Finish workout' }).click();
   await page.getByRole('button', { name: 'Done' }).click();
   await startSession(page, 'Upper A');
-  const kg = page.getByLabel('Weight in kg').first();
-  const reps = page.getByLabel('Reps', { exact: true }).first();
+  // Set 1, after the ramp's warm-ups.
+  const kg = workingRows(page).first().getByLabel('Weight in kg');
+  const reps = workingRows(page).first().getByLabel('Reps', { exact: true });
   await expect(kg).toHaveValue('80');
   await expect(reps).toHaveValue('9');
   await kg.tap();
@@ -81,7 +82,7 @@ test('tapping a pre-filled field selects it, so typing replaces the value', asyn
   await reps.tap();
   await page.keyboard.type('7');
   await expect(reps).toHaveValue('7');
-  await expect.poll(async () => (await firstSets(page))[0]).toMatchObject({ weight_kg: 85, reps: 7 });
+  await expect.poll(async () => (await firstSets(page)).find((s) => !s.kind)).toMatchObject({ weight_kg: 85, reps: 7 });
   // On iPhone a second tap in the same field places the caret, to fix one
   // digit. Android keeps a selection that is tapped, in any page.
   if (info.project.name === 'iphone-webkit') {
@@ -183,12 +184,13 @@ test('any session can be started, and weights pre-fill from last time', async ({
   await page.getByRole('button', { name: 'Done' }).click();
   await startSession(page, 'Upper A');
   const card = page.locator('main section.ex-card').first();
-  await expect(card.locator('.prev')).toHaveText(['80 × 8', '80 × 7', '–']);
-  const kg = card.getByLabel('Weight in kg');
+  // Two ramp sets first, with nothing last time to line up with.
+  await expect(card.locator('.prev')).toHaveText(['–', '–', '80 × 8', '80 × 7', '–']);
+  const kg = workingRows(page).getByLabel('Weight in kg');
   await expect(kg.nth(0)).toHaveValue('80');
   await expect(kg.nth(2)).toHaveValue('80');
   // 7 was inside the range, so every set aims one rep above the first set's 8.
-  await expect(card.getByLabel('Reps', { exact: true }).nth(0)).toHaveValue('9');
+  await expect(workingRows(page).getByLabel('Reps', { exact: true }).nth(0)).toHaveValue('9');
   await page.getByRole('button', { name: 'Finish workout' }).click();
   // Starting the last session out of order still moves the rotation on from it.
   await startSession(page, 'Lower B');
@@ -214,7 +216,8 @@ test('finishing shows a summary, and a heavier lift counts as a record', async (
   await expect(summary).toHaveCount(0);
 
   await startSession(page, 'Upper A');
-  await logSet(page, 0, { kg: 65, reps: 8, rir: 2 });
+  // Set 1, after the bar's warm-up, which it leaves skipped.
+  await logSet(page, 1, { kg: 65, reps: 8, rir: 2 });
   await page.getByRole('button', { name: 'Finish workout' }).click();
   // A record takes the Tag: the set that beat it.
   await expect(summary.locator('.tag-num')).toHaveText('65 kg × 8');
@@ -334,8 +337,9 @@ test.describe('auto progression', () => {
     // Bench for a man of 80 kg aged 30: 55 kg once at the Beginner standard,
     // so 37.5 kg for 10 with 3 reps to spare.
     await startSession(page, 'Upper A');
-    await expect(page.getByLabel('Weight in kg').first()).toHaveValue('37.5');
-    await expect(page.getByLabel('Reps', { exact: true }).first()).toHaveValue('10');
+    await doRampSets(page);
+    await expect(workingRows(page).first().getByLabel('Weight in kg')).toHaveValue('37.5');
+    await expect(workingRows(page).first().getByLabel('Reps', { exact: true })).toHaveValue('10');
     await expect(page.locator('section.wk-tag .tag-num')).toHaveText('37.5 kg × 10');
     await expect(why(page)).toHaveText(
       'First try, from your bodyweight, sex and age. Adjust after set 1.',
@@ -365,7 +369,8 @@ test.describe('auto progression', () => {
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(page.locator('section.next')).toBeVisible();
     await startSession(page, 'Upper A');
-    await expect(page.getByLabel('Weight in kg').first()).toHaveValue('62.5');
+    await doRampSets(page);
+    await expect(workingRows(page).first().getByLabel('Weight in kg')).toHaveValue('62.5');
     await expect(page.locator('section.wk-tag .tag-num')).toHaveText('62.5 kg × 6');
     await expect(why(page)).toHaveText('Up 2.5 kg: every set reached 10 last time.');
   });
@@ -375,7 +380,8 @@ test.describe('auto progression', () => {
     await logSet(page, 0, { kg: 60, reps: 8, rir: 2 });
     await page.getByRole('button', { name: 'Finish workout' }).click();
     await startSession(page, 'Upper A');
-    await expect(page.getByLabel('Weight in kg').first()).toHaveValue('60');
+    await doRampSets(page);
+    await expect(workingRows(page).first().getByLabel('Weight in kg')).toHaveValue('60');
     await expect(page.locator('section.wk-tag .tag-num')).toHaveText('60 kg × 9');
     await expect(why(page)).toHaveText('One more rep than last time.');
   });

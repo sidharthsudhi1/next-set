@@ -108,6 +108,21 @@ export async function startSession(page, name, { warmedUp = true } = {}) {
   if (warmedUp) await page.getByRole('button', { name: 'Warm-up done' }).click();
 }
 
+/** The open exercise's working set rows, warm-ups aside. */
+export const workingRows = (page) =>
+  page.locator('main section.ex-card.current .set:not(.head)').filter({ has: page.locator('.n', { hasText: /^\d+$/ }) });
+
+/** Ticks the open exercise's warm-up rows, skipping each rest, so the Tag
+ *  shows set 1. */
+export async function doRampSets(page) {
+  const warm = page.locator('main section.ex-card.current .set:not(.head)').filter({ has: page.locator('.n', { hasText: /^W$/ }) });
+  const n = await warm.count();
+  for (let i = 0; i < n; i++) {
+    await warm.nth(i).getByRole('button', { name: 'Mark set done' }).click();
+    await page.getByRole('button', { name: 'Skip rest' }).click();
+  }
+}
+
 /** Fills one set row and ticks it. */
 export async function logSet(page, index, { kg, reps, rir }) {
   if (kg !== undefined) await page.getByLabel('Weight in kg').nth(index).fill(String(kg));
