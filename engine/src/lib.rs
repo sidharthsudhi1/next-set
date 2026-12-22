@@ -13,6 +13,7 @@ pub mod data;
 pub mod demos;
 pub mod log;
 pub mod memory;
+pub mod plates;
 pub mod program;
 pub mod progression;
 pub mod review;
