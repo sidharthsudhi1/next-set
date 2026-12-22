@@ -1252,6 +1252,7 @@ fn ExerciseCard(ei: usize, n: usize, open_ex: Memo<Option<usize>>) -> impl IntoV
 fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
     let menus = expect_context::<Menus>();
+    let focus = expect_context::<Focus>();
     let sheet = expect_context::<ExerciseSheet>();
     let (planned, previous, first_time) = state.with_untracked(|d| {
         let planned = d
@@ -1343,6 +1344,18 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
             }
         })
     };
+    // "Later": the station is taken, so this exercise waits behind the next
+    // one with a set still to do, and that one opens.
+    let has_later = Memo::new(move |_| {
+        state.with(|d| d.active.as_ref().and_then(|w| w.next_to_do(ei)).is_some())
+    });
+    let later = move |_| {
+        let mut next = None;
+        state.update(|d| next = d.active.as_mut().and_then(|w| w.later(ei)));
+        if next.is_some() {
+            focus.ex.set(next);
+        }
+    };
 
     view! {
         <div class="ex-head">
@@ -1409,6 +1422,11 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
             <button class="small" on:click=add_set>
                 "+ Add set"
             </button>
+            <Show when=move || has_later.get()>
+                <button class="small" on:click=later>
+                    "Later"
+                </button>
+            </Show>
             <details class="why">
                 <summary>"Why these numbers?"</summary>
                 <p>{why}</p>

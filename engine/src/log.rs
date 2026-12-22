@@ -318,6 +318,19 @@ impl WorkoutLog {
         }
     }
 
+    /// The first exercise after `ei` with a set still to do.
+    pub fn next_to_do(&self, ei: usize) -> Option<usize> {
+        (ei + 1..self.exercises.len()).find(|&j| self.exercises[j].sets.iter().any(|s| !s.done))
+    }
+
+    /// "Later": moves exercise `ei` to just after the next one with a set
+    /// still to do, and gives where that one is now, to open it.
+    pub fn later(&mut self, ei: usize) -> Option<usize> {
+        let next = self.next_to_do(ei)?;
+        self.move_exercise(ei, next);
+        Some(next - 1)
+    }
+
     pub fn remove_exercise(&mut self, ei: usize) {
         if ei < self.exercises.len() {
             self.exercises.remove(ei);
@@ -717,6 +730,53 @@ mod tests {
         w.remove_exercise(0);
         w.remove_exercise(3);
         assert_eq!(w.exercises.len(), 1);
+    }
+
+    /// "Later": the station is taken, so the open exercise goes after the
+    /// next one with a set still to do, and that one opens.
+    #[test]
+    fn later_puts_an_exercise_after_the_next_one_still_to_do() {
+        let ex = |id: &str, done: bool| {
+            let mut s = set(60.0, 8, None);
+            s.done = done;
+            workout(id, vec![s.clone(), s]).exercises.remove(0)
+        };
+        let mut w = workout("bench-press", vec![]);
+        w.exercises = vec![
+            ex("bench-press", false),
+            ex("barbell-row", true),
+            ex("db-curl", false),
+            ex("cable-fly", false),
+        ];
+        let order = |w: &WorkoutLog| {
+            w.exercises
+                .iter()
+                .map(|e| e.planned.exercise_id.clone())
+                .collect::<Vec<_>>()
+        };
+        // The row is done, so the bench goes after the curl, which opens.
+        assert_eq!(w.next_to_do(0), Some(2));
+        assert_eq!(w.later(0), Some(1));
+        assert_eq!(
+            order(&w),
+            ["barbell-row", "db-curl", "bench-press", "cable-fly"]
+        );
+        // Its sets go with it, done or not.
+        w.exercises[2].sets[0].done = true;
+        assert_eq!(w.later(2), Some(2));
+        assert_eq!(
+            order(&w),
+            ["barbell-row", "db-curl", "cable-fly", "bench-press"]
+        );
+        assert!(w.exercises[3].sets[0].done);
+        // Nothing after it still to do: no Later, and nothing moves.
+        assert_eq!(w.next_to_do(3), None);
+        assert_eq!(w.later(3), None);
+        assert_eq!(w.later(9), None);
+        assert_eq!(
+            order(&w),
+            ["barbell-row", "db-curl", "cable-fly", "bench-press"]
+        );
     }
 
     /// Bench press after 10 weeks off: 70 kg × 8, set 1 open; three sets to do.
