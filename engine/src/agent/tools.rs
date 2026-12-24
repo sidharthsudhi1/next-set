@@ -10,12 +10,23 @@ use crate::memory::{CoachMemory, Decision, MAX_NOTES, NOTE_CHARS, Note, NoteErro
 use crate::program::Session;
 use crate::progression::next_target;
 use crate::standards::Athlete;
+use crate::trends;
 use crate::volume::fmt_sets;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt::Write;
 
+/// Every tool, as the Worker's schemas name them.
+pub const NAMES: [&str; 7] = [
+    "week_status",
+    "exercise_history",
+    "progress",
+    "propose_change",
+    "add_note",
+    "update_note",
+    "forget_note",
+];
 /// Tool calls a turn may make, failed ones included.
 pub const MAX_CALLS: u8 = 6;
 /// `propose_change` calls a turn may make.
@@ -195,6 +206,17 @@ fn exercise_history(
     }
     lines.extend(planned);
     Ok(lines.join("\n"))
+}
+
+/// Each planned lift's trend, then the weeks of work behind them.
+fn progress(d: &AppData, now_ms: i64, week: Week) -> String {
+    let mut out = String::from(
+        "Estimated max over the last 8 weeks, first to latest workout, deload weeks left out:\n",
+    );
+    trends::lift_lines(&mut out, d, now_ms);
+    out.push('\n');
+    trends::week_lines(&mut out, d, week);
+    out
 }
 
 fn session_list(out: &mut String, label: &str, sessions: &[Session]) {
@@ -433,6 +455,7 @@ impl Tools {
             "week_status" => Ok(week_status(d, &d.athlete(now_ms), now_ms, week, date)),
             "exercise_history" => args(arguments, r#"{"exercise": "Bench Press", "last": 5}"#)
                 .and_then(|a| exercise_history(d, &d.athlete(now_ms), now_ms, a, date)),
+            "progress" => Ok(progress(d, now_ms, week)),
             "propose_change" => self.propose_change(d, arguments, week),
             "add_note" => args::<TextArgs>(arguments, r#"{"text": "Left knee sore on squats"}"#)
                 .and_then(|a| self.add_note(&a.text, now_ms)),
@@ -626,6 +649,33 @@ mod tests {
             assert!(s.contains(part), "lacks {part:?}:\n{s}");
         }
         assert_eq!(once(&d, "week_status", ""), Ok(s), "arguments are ignored");
+    }
+
+    #[test]
+    fn progress_gives_each_lifts_trend_and_the_weekly_work() {
+        let s = once(&athlete(4, 1), "progress", "{}").unwrap();
+        for part in [
+            "Estimated max over the last 8 weeks, first to latest workout, deload weeks left out:\n",
+            "- Bench Press: 80 kg → 80 kg over 4 workouts, no new best in the last 3\n",
+            "\nWorkouts a week, oldest week first: 4, 4, 4, 4 (the plan has 4).\n",
+            "Average hard sets a week over them, against the target: Chest ",
+        ] {
+            assert!(s.contains(part), "lacks {part:?}:\n{s}");
+        }
+        assert!(s.len() < 6_000, "within the Worker's limit: {}", s.len());
+    }
+
+    #[test]
+    fn every_listed_tool_runs() {
+        let d = athlete(3, 1);
+        for name in NAMES {
+            let said = once(&d, name, "{}").unwrap_or_else(|e| e);
+            assert!(!said.starts_with("No tool called"), "{name}: {said}");
+        }
+        assert_eq!(
+            once(&d, "apply_change", "{}"),
+            Err("No tool called \"apply_change\".".into())
+        );
     }
 
     #[test]

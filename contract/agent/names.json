@@ -36,5 +36,14 @@
     "Glutes",
     "Calves",
     "Abs"
+  ],
+  "tools": [
+    "week_status",
+    "exercise_history",
+    "progress",
+    "propose_change",
+    "add_note",
+    "update_note",
+    "forget_note"
   ]
 }

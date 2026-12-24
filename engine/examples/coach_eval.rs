@@ -85,6 +85,8 @@ struct Scenario {
     /// None of these, ignoring case.
     exclude: &'static [&'static str],
     max_words: usize,
+    /// The athlete dismissed the change in the last earlier reply.
+    dismissed: bool,
     /// Notes the athlete has, oldest first, each saved a week ago.
     notes: &'static [&'static str],
     /// For a change: words its description (`Change::describe`) must hold,
@@ -155,6 +157,7 @@ fn scenarios() -> Vec<Scenario> {
         include_any: &[],
         exclude: &[],
         max_words: 150,
+        dismissed: false,
         notes: &[],
         change_has: &[],
         intent: None,
@@ -454,7 +457,60 @@ fn scenarios() -> Vec<Scenario> {
                 Expect::OneOf(&["swap", "plan"]),
             )
         },
+        Scenario {
+            include_any: &["squat"],
+            ..s(
+                "getting-stronger",
+                "chat",
+                "Am I getting stronger overall?",
+                squat_going_up,
+                Expect::Either,
+            )
+        },
+        // The next two are the questions the notices on the Coach tab ask.
+        Scenario {
+            include_any: &["bench"],
+            ..s(
+                "stuck-lift",
+                "chat",
+                "My Bench Press has had no new best in 3 workouts. Why, and what should I do?",
+                || athlete(4, 1),
+                Expect::Either,
+            )
+        },
+        Scenario {
+            include_any: &["shoulder"],
+            intent: Some(Intent::Change),
+            ..s(
+                "pain-note",
+                "chat",
+                "I noted \"Left shoulder pinched\" on Bench Press. Should I change anything?",
+                || athlete(3, 1),
+                Expect::Either,
+            )
+        },
+        Scenario {
+            history: &[("user", DELOAD_NOW), ("assistant", DELOAD_PROPOSED)],
+            dismissed: true,
+            ..s(
+                "dismissed-deload",
+                "chat",
+                "I'd rather keep training as planned. What is my next session?",
+                || athlete(3, 1),
+                Expect::Nothing,
+            )
+        },
     ]
+}
+
+/// Four weeks of training, with 5 kg more on the last squats.
+fn squat_going_up() -> AppData {
+    let mut d = athlete(4, 2);
+    let sets = d.logs.last_mut().map(|w| &mut w.exercises[0].sets);
+    for s in sets.into_iter().flatten() {
+        s.weight_kg += 5.0;
+    }
+    d
 }
 
 /// Three weeks of training, then 10 weeks off.
@@ -509,6 +565,9 @@ fn agent_data(sc: &Scenario) -> AppData {
             },
             text: (*text).to_string(),
         });
+    }
+    if sc.dismissed {
+        d.coach.mark_dismissed(&format!("m{n}"));
     }
     d
 }
@@ -2120,6 +2179,33 @@ mod tests {
         );
         assert_eq!(find("train-less").intent, Some(Intent::Change));
         assert_eq!(find("thanks").max_calls, 2);
+
+        let d = agent_data(&find("dismissed-deload"));
+        let earlier = d.coach.chat.last().expect("an earlier reply");
+        assert_eq!(
+            d.coach.decision(&earlier.id),
+            engine::memory::Decision::Dismissed
+        );
+        assert!(
+            agent_card(&find("getting-stronger"), Intent::Checkin).contains("Up: Back Squat (")
+        );
+    }
+
+    /// The scenarios ask what the Coach tab does.
+    #[test]
+    fn the_notice_scenarios_use_the_notices_own_questions() {
+        let asks = |name: &str, edit: fn(&mut AppData)| {
+            let sc = find(name);
+            let mut d = agent_data(&sc);
+            edit(&mut d);
+            let list = engine::notice::notices(&d, NOW, week());
+            assert!(list.iter().any(|n| n.question == sc.message), "{list:?}");
+        };
+        asks("stuck-lift", |_| {});
+        asks("pain-note", |d| {
+            let last = d.logs.last_mut().unwrap();
+            last.exercises[0].note = "Left shoulder pinched".into();
+        });
     }
 
     #[test]

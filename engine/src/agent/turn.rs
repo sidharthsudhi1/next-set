@@ -144,6 +144,7 @@ fn message(from: Speaker, text: &str) -> Value {
 fn progress(tool: &str, arguments: &str) -> String {
     match tool {
         "week_status" => "Looking at your week…".into(),
+        "progress" => "Looking at your last 8 weeks…".into(),
         "propose_change" => "Trying the change…".into(),
         "exercise_history" => serde_json::from_str::<Value>(arguments)
             .ok()

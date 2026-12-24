@@ -19,6 +19,7 @@ const GOALS: [&str; 2] = ["muscle", "strength"];
 /// The names the Worker's `propose_change` schema may offer.
 fn names() -> Value {
     json!({
+        "tools": engine::agent::tools::NAMES,
         "kinds": KINDS,
         "goals": GOALS,
         "equipment": Equipment::ALL.map(Equipment::name),

@@ -11,6 +11,7 @@ use crate::memory::{Decision, Speaker};
 use crate::program::{PlannedExercise, fmt_rest};
 use crate::progression::{Step, next_target};
 use crate::standards::Athlete;
+use crate::trends::{Trend, trends};
 use std::fmt::Write;
 
 /// Chat messages the coach sees before the athlete's new one.
@@ -91,6 +92,44 @@ fn last_two(out: &mut String, d: &AppData, date: &dyn Fn(i64) -> String) {
     }
 }
 
+/// Lifts named in each list on a check-in's card.
+const LIFTS: usize = 6;
+
+/// The planned lifts going up and the stuck ones, when there are any.
+fn lifts(out: &mut String, d: &AppData, now_ms: i64) {
+    let all = trends(d, now_ms);
+    let (stuck, moving): (Vec<Trend>, Vec<Trend>) = all.into_iter().partition(|t| t.stalled);
+    let up: Vec<String> = moving
+        .iter()
+        .filter(|t| t.last.round() > t.first.round())
+        .take(LIFTS)
+        .map(|t| {
+            let kg = |v: f32| fmt_kg(v.round());
+            let lift = name(&t.exercise_id);
+            format!("{lift} ({} kg → {} kg)", kg(t.first), kg(t.last))
+        })
+        .collect();
+    let stuck: Vec<&str> = stuck
+        .iter()
+        .take(LIFTS)
+        .map(|t| name(&t.exercise_id))
+        .collect();
+    if up.is_empty() && stuck.is_empty() {
+        return;
+    }
+    out.push_str("\n## Lifts over the last 8 weeks (estimated max)\n");
+    if !up.is_empty() {
+        let _ = writeln!(out, "Up: {}.", up.join(", "));
+    }
+    if !stuck.is_empty() {
+        let _ = writeln!(
+            out,
+            "No new best in 3 or more workouts and 2 weeks: {}.",
+            stuck.join(", ")
+        );
+    }
+}
+
 /// The athlete card for one intent. `week` is this local week, and `date`
 /// formats a timestamp in local time.
 pub fn card(
@@ -136,6 +175,7 @@ pub fn card(
         Intent::Review => last_two(&mut out, d, date),
         Intent::Checkin => {
             last_7_days(&mut out, d, now_ms);
+            lifts(&mut out, d, now_ms);
             body(&mut out, d, date);
         }
         Intent::Ask | Intent::Change | Intent::Chat => {}
@@ -277,6 +317,24 @@ mod tests {
             .unwrap_or_else(|| panic!("{c}"));
         assert!(last < before);
         assert!(!c.contains("## Last 7 days"));
+    }
+
+    #[test]
+    fn a_checkin_card_names_the_lifts_going_up_and_the_stuck_ones() {
+        let mut d = athlete(4, 2);
+        for s in &mut d.logs.last_mut().unwrap().exercises[0].sets {
+            s.weight_kg += 5.0;
+        }
+        let c = card_for(&d, Intent::Checkin);
+        assert!(
+            c.contains(
+                "\n## Lifts over the last 8 weeks (estimated max)\nUp: Back Squat (93 kg → 100 kg).\nNo new best in 3 or more workouts and 2 weeks: Bench Press, "
+            ),
+            "{c}"
+        );
+        assert!(!card_for(&d, Intent::Change).contains("## Lifts"));
+        // With one workout of each lift there is nothing to compare.
+        assert!(!card_for(&athlete(0, 1), Intent::Checkin).contains("## Lifts"));
     }
 
     #[test]
