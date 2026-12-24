@@ -19,11 +19,11 @@ export const AGENT_LIMITS = {
 };
 
 const NOTE_TOOLS = ['add_note', 'update_note', 'forget_note'];
-const ALL_TOOLS = ['week_status', 'exercise_history', 'propose_change', ...NOTE_TOOLS];
+const ALL_TOOLS = ['week_status', 'exercise_history', 'progress', 'propose_change', ...NOTE_TOOLS];
 
 /** The tools each specialist may call. */
 export const TOOLS_BY_INTENT = {
-  ask: ['week_status', 'exercise_history', ...NOTE_TOOLS],
+  ask: ['week_status', 'exercise_history', 'progress', ...NOTE_TOOLS],
   change: ALL_TOOLS,
   review: ['exercise_history', 'week_status', ...NOTE_TOOLS],
   // Not week_status: its this-week numbers got mixed with the last 7 days.
@@ -62,6 +62,11 @@ export const TOOLS = [
       last: { type: 'integer', minimum: 1, maximum: 10, description: 'How many workouts, newest first. Default 5.' },
     },
     ['exercise'],
+  ),
+  tool(
+    'progress',
+    "How training has gone over the last 8 weeks: each planned lift's estimated max, first to latest, and whether it is stuck; " +
+      'then workouts a week and average weekly hard sets per muscle over the last 4 full weeks. Use it for questions about getting stronger, stuck lifts or consistency.',
   ),
   tool(
     'propose_change',
@@ -134,7 +139,9 @@ export const STYLE = [
 export const SPECIALISTS = {
   ask: [
     "Task: answer the athlete's question about training, the app's rules or their own data.",
-    '- When the athlete data does not answer it, look it up with week_status or exercise_history.',
+    '- When the athlete data does not answer it, look it up with week_status, exercise_history or progress.',
+    '- For a stuck lift, look at its history and say what the data shows: missed reps, few reps in reserve, a low weekly set count or long gaps. ' +
+      'Then say what the app does about it by its rules, and that they can ask you for a swap or a deload.',
     "- Don't change the plan here; if the athlete wants a change, tell them to ask for it.",
   ].join('\n'),
   change: [
@@ -147,6 +154,7 @@ export const SPECIALISTS = {
     '- If the athlete gives a total for the week, pass it as total, not days. ' +
       "propose_change's result ends with the week's total: if it isn't what they asked for, call propose_change again.",
     '- Propose at most one change. If none is needed, say so.',
+    "- If the conversation shows they dismissed or undid a change, don't propose the same one again unless they ask for it.",
     '- Only the athlete can apply a change, by tapping Apply. If they ask you to apply one that is not applied yet, ' +
       'call propose_change for it again, so its card shows with your reply, and tell them to tap Apply.',
   ].join('\n'),
@@ -159,7 +167,7 @@ export const SPECIALISTS = {
   ].join('\n'),
   checkin: [
     'Task: a weekly check-in. Compare the last 7 days of hard sets and sessions per muscle, in the athlete data, with the targets. ' +
-      'Name muscles below or above target.',
+      'Name muscles below or above target, and name one lift going up or one that is stuck if the athlete data lists any.',
     '- First read the notes. If one names pain or an injury, call propose_change before you write, for a lasting change that spares it ' +
       '(a swap of the exercise that hurts, or a plan change with spare), and say they can skip it if it is better now.',
     '- Otherwise, if one change to the plan would help most, try it with propose_change and say in a sentence what it changes and why, using only what it returned. At most one change.',

@@ -3,7 +3,7 @@
 //! finish screen.
 
 use crate::body_map::share_map;
-use crate::coach::{Coach, Mode, configured};
+use crate::coach::{Coach, Mode, REVIEW, configured};
 use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{self, Confetti, fmt_int, set_word};
 use crate::icons::{Icon, Svg};
@@ -236,7 +236,7 @@ fn SummaryCard(summary: Summary) -> impl IntoView {
             {configured()
                 .then(|| {
                     view! {
-                        <button class="wide" on:click=move |_| ask_coach(Mode::Review, "Review my last workout.")>
+                        <button class="wide" on:click=move |_| ask_coach(Mode::Review, REVIEW)>
                             <Svg icon=Icon::Message />
                             "Ask the coach for a review"
                         </button>

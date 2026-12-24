@@ -244,6 +244,7 @@ test('"Why these weights?" asks about the next session', async ({ page }) => {
   await tab(page, 'Coach');
   await page.getByRole('button', { name: 'Why these weights?' }).click();
   await expect(page.locator('.bubble.user')).toHaveText('Why these weights for my next session?');
+  await expect.poll(() => calls.length).toBe(1);
   expect(calls[0].body.mode).toBe('chat');
   expect(calls[0].body.context).toContain('## This week (since Monday)');
   expect(calls[0].body.context).toContain('## Swap options');

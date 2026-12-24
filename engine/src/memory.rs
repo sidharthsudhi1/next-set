@@ -101,6 +101,12 @@ impl CoachMemory {
         self.notes.iter().filter(|n| !n.deleted)
     }
 
+    /// Notes saved or changed by the reply sent at `at_ms`: the app saves a
+    /// turn's notes and its reply with the same time.
+    pub fn notes_from(&self, at_ms: i64) -> impl Iterator<Item = &Note> {
+        self.live_notes().filter(move |n| n.updated_ms == at_ms)
+    }
+
     pub fn add_message(&mut self, msg: ChatMessage) {
         self.chat.push(msg);
         let extra = self.chat.len().saturating_sub(MAX_CHAT);
@@ -389,6 +395,21 @@ mod tests {
 
     fn ids(n: &[Note]) -> Vec<(&str, bool)> {
         n.iter().map(|n| (n.id.as_str(), n.deleted)).collect()
+    }
+
+    #[test]
+    fn the_notes_a_reply_saved_are_found_until_they_change() {
+        let mut c = CoachMemory::default();
+        let mut ids = ["a", "b"].into_iter();
+        let mut id = || ids.next().unwrap().to_string();
+        c.add_note("Trains at 6 am", 100, &mut id).unwrap();
+        c.add_note("Left knee sore", 200, &mut id).unwrap();
+        let from =
+            |c: &CoachMemory, at| c.notes_from(at).map(|n| n.text.clone()).collect::<Vec<_>>();
+        assert_eq!(from(&c, 200), ["Left knee sore"]);
+        c.forget_note("b", 300);
+        assert!(from(&c, 200).is_empty() && from(&c, 300).is_empty());
+        assert_eq!(from(&c, 100), ["Trains at 6 am"]);
     }
 
     #[test]

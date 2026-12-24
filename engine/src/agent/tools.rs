@@ -3,19 +3,30 @@
 //! an error says how to fix the call.
 
 use super::card::{exercise_line, week_line};
-use crate::change::{Change, Preview, find_exercise, parse};
+use crate::change::{Change, Preview, find_exercise, parse, proposed};
 use crate::coach::{block_line, muscle_lines, name, set_text};
 use crate::data::{AppData, Week};
-use crate::memory::{CoachMemory, MAX_NOTES, NOTE_CHARS, Note, NoteError};
+use crate::memory::{CoachMemory, Decision, MAX_NOTES, NOTE_CHARS, Note, NoteError, Speaker};
 use crate::program::Session;
 use crate::progression::next_target;
 use crate::standards::Athlete;
+use crate::trends;
 use crate::volume::fmt_sets;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt::Write;
 
+/// Every tool, as the Worker's schemas name them.
+pub const NAMES: [&str; 7] = [
+    "week_status",
+    "exercise_history",
+    "progress",
+    "propose_change",
+    "add_note",
+    "update_note",
+    "forget_note",
+];
 /// Tool calls a turn may make, failed ones included.
 pub const MAX_CALLS: u8 = 6;
 /// `propose_change` calls a turn may make.
@@ -197,6 +208,30 @@ fn exercise_history(
     Ok(lines.join("\n"))
 }
 
+/// Each planned lift's trend, then the weeks of work behind them. After 2
+/// weeks off it starts with when the last workout was: the lines below are then
+/// thin or empty, which reads as if nothing was ever logged.
+fn progress(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> String) -> String {
+    let mut out = String::new();
+    if let Some(w) = d.logs.last() {
+        let weeks = (now_ms - w.started_ms) / (7 * 24 * 60 * 60 * 1000);
+        if weeks >= 2 {
+            let _ = writeln!(
+                out,
+                "The last workout was on {}, {weeks} weeks ago. exercise_history has a lift's workouts from before the break, its next target and why it changed.",
+                date(w.started_ms)
+            );
+        }
+    }
+    out.push_str(
+        "Estimated max over the last 8 weeks, first to latest workout, deload weeks left out:\n",
+    );
+    trends::lift_lines(&mut out, d, now_ms);
+    out.push('\n');
+    trends::week_lines(&mut out, d, week);
+    out
+}
+
 fn session_list(out: &mut String, label: &str, sessions: &[Session]) {
     if sessions.is_empty() {
         let _ = writeln!(out, "{label}: no sessions.");
@@ -263,6 +298,34 @@ fn preview_text(d: &AppData, change: &Change, p: &Preview) -> String {
         }
     }
     out
+}
+
+impl Proposal {
+    fn new(d: &AppData, change: &Change, p: &Preview) -> Proposal {
+        Proposal {
+            json: change.to_json(),
+            preview: preview_text(d, change, p).trim_end().to_string(),
+        }
+    }
+}
+
+/// The newest change the coach proposed in the chat, while the athlete can
+/// still apply it.
+pub(super) fn waiting_proposal(d: &AppData, week: Week) -> Option<Proposal> {
+    let (m, change) = d
+        .coach
+        .chat
+        .iter()
+        .rev()
+        .filter(|m| m.from == Speaker::Coach)
+        .find_map(|m| proposed(&m.text).map(|c| (m, c)))?;
+    let change = change.ok()?;
+    let lapsed = change.this_week_only() && m.at_ms < week.start_ms;
+    if lapsed || d.coach.decision(&m.id) != Decision::Waiting {
+        return None;
+    }
+    let p = d.preview(&change, week).ok().filter(|p| p.changes)?;
+    Some(Proposal::new(d, &change, &p))
 }
 
 /// The arguments with `total` turned into `days`, when a week change gives
@@ -381,6 +444,10 @@ impl Tools {
         self.proposal.as_ref()
     }
 
+    pub(super) fn set_proposal(&mut self, proposal: Option<Proposal>) {
+        self.proposal = proposal;
+    }
+
     /// Runs one tool call. Either way the text goes back to the model.
     pub fn run(
         &mut self,
@@ -401,6 +468,7 @@ impl Tools {
             "week_status" => Ok(week_status(d, &d.athlete(now_ms), now_ms, week, date)),
             "exercise_history" => args(arguments, r#"{"exercise": "Bench Press", "last": 5}"#)
                 .and_then(|a| exercise_history(d, &d.athlete(now_ms), now_ms, a, date)),
+            "progress" => Ok(progress(d, now_ms, week, date)),
             "propose_change" => self.propose_change(d, arguments, week),
             "add_note" => args::<TextArgs>(arguments, r#"{"text": "Left knee sore on squats"}"#)
                 .and_then(|a| self.add_note(&a.text, now_ms)),
@@ -454,10 +522,7 @@ impl Tools {
             return Err(nothing_changes(&change, &p));
         }
         let preview = preview_text(d, &change, &p);
-        self.proposal = Some(Proposal {
-            json: change.to_json(),
-            preview: preview.trim_end().to_string(),
-        });
+        self.proposal = Some(Proposal::new(d, &change, &p));
         if !matches!(change, Change::Week(_)) {
             return Ok(preview);
         }
@@ -597,6 +662,52 @@ mod tests {
             assert!(s.contains(part), "lacks {part:?}:\n{s}");
         }
         assert_eq!(once(&d, "week_status", ""), Ok(s), "arguments are ignored");
+    }
+
+    #[test]
+    fn progress_after_a_break_says_when_the_last_workout_was() {
+        let mut d = athlete(3, 1);
+        for w in &mut d.logs {
+            w.started_ms -= 10 * 7 * DAY;
+        }
+        let last = date(d.logs.last().unwrap().started_ms);
+        let s = once(&d, "progress", "{}").unwrap();
+        assert!(
+            s.starts_with(&format!("The last workout was on {last}, 10 weeks ago. ")),
+            "{s}"
+        );
+        // Not in training, nor for someone who never trained.
+        for d in [athlete(4, 1), athlete(0, 0)] {
+            let s = once(&d, "progress", "{}").unwrap();
+            assert!(!s.contains("The last workout"), "{s}");
+        }
+    }
+
+    #[test]
+    fn progress_gives_each_lifts_trend_and_the_weekly_work() {
+        let s = once(&athlete(4, 1), "progress", "{}").unwrap();
+        for part in [
+            "Estimated max over the last 8 weeks, first to latest workout, deload weeks left out:\n",
+            "- Bench Press: 80 kg → 80 kg over 4 workouts, no new best in the last 3\n",
+            "\nWorkouts a week, oldest week first: 4, 4, 4, 4 (the plan has 4).\n",
+            "Average hard sets a week over them, against the target: Chest ",
+        ] {
+            assert!(s.contains(part), "lacks {part:?}:\n{s}");
+        }
+        assert!(s.len() < 6_000, "within the Worker's limit: {}", s.len());
+    }
+
+    #[test]
+    fn every_listed_tool_runs() {
+        let d = athlete(3, 1);
+        for name in NAMES {
+            let said = once(&d, name, "{}").unwrap_or_else(|e| e);
+            assert!(!said.starts_with("No tool called"), "{name}: {said}");
+        }
+        assert_eq!(
+            once(&d, "apply_change", "{}"),
+            Err("No tool called \"apply_change\".".into())
+        );
     }
 
     #[test]

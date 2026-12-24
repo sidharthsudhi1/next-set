@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, open, tab, makePlan, stored, seed, workout } from './helpers.js';
-import { sse, fakeCoach, saveCode, ask, agentRoute, agentText } from './fake-server.js';
+import { sse, fakeCoach, saveCode, ask, agentRoute, agentText, agentPass } from './fake-server.js';
 
 // Playwright cannot route requests that pass through a service worker.
 test.use({ serviceWorkers: 'block' });
@@ -9,7 +9,7 @@ test.use({ allowedErrors: [/status of 404/] });
 
 const tag = (page) => page.locator('section.tag');
 const sheet = (page) => page.locator('dialog.sheet.review');
-const rows = (page) => page.locator('ul.jobs button');
+const rows = (page) => page.locator('ul.jobs:not(.noticed) button');
 const proposal = (text, change) => ({ body: sse(`${text}\n`, `<change>${JSON.stringify(change)}</change>`) });
 const chatHeading = (page) => page.getByRole('heading', { name: 'Chat', exact: true });
 const back = (page) => page.locator('main').getByRole('button', { name: 'Coach', exact: true });
@@ -43,6 +43,28 @@ test('the rows name the week so far, the last workout and the next session', asy
   await expect(rows(page).nth(1)).toContainText('Upper B, today');
   await expect(rows(page).nth(1)).toBeEnabled();
   await expect(rows(page).nth(2)).toContainText('Lower A, your next session');
+});
+
+test('what the log shows is offered as a question, until it is asked', async ({ page }) => {
+  const calls = await fakeCoach(page, undefined, { agent: (n) => [agentRoute('change'), agentText('Is it sore now?'), agentPass][n - 1] });
+  await open(page);
+  await makePlan(page);
+  await expect(page.locator('ul.noticed')).toHaveCount(0);
+  const saved = await stored(page);
+  saved.logs = [workout(Date.now() - 60_000, [['bench-press', [[60, 8, 2]]]], 'Upper A')];
+  saved.logs[0].exercises[0].note = 'Left shoulder pinched';
+  await seed(page, saved);
+  await saveCode(page);
+  const notice = page.locator('ul.noticed button').first();
+  await expect(notice).toContainText('Your note on Bench Press');
+  await expect(notice).toContainText('“Left shoulder pinched”');
+  await notice.click();
+  const question = 'I noted "Left shoulder pinched" on Bench Press. Should I change anything?';
+  await expect(page.locator('.bubble.user')).toHaveText(question);
+  await expect(page.locator('.bubble.coach').last()).toHaveText('Is it sore now?');
+  expect(calls.agent[0].body.messages.at(-1).content).toBe(question);
+  await back(page).click();
+  await expect(page.getByText('Your note on Bench Press')).toHaveCount(0);
 });
 
 test('asking switches to the chat; back, or the Coach tab, returns to the desk', async ({ page }) => {

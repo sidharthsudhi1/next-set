@@ -2160,6 +2160,31 @@ ul.notes button.small {
   color: var(--warn-text);
 }
 
+/* The step the coach is on, with Stop beside it. */
+.working,
+.unanswered {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A note the coach saved with the reply above it. */
+.remembered {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 88%;
+  padding-left: 14px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.working .small,
+.remembered .small {
+  flex-shrink: 0;
+}
+
 form.ask {
   display: flex;
   align-items: flex-end;
@@ -3303,15 +3328,16 @@ section.last .said.you {
   font-size: 14px;
 }
 
-section.last .said.coach,
-section.last .said.error {
+section.last .said.coach {
   -webkit-line-clamp: 2;
   line-clamp: 2;
   font-size: 15px;
 }
 
+/* In full: it may say to stop training and see a doctor. */
 section.last .said.error {
   color: var(--danger);
+  font-size: 15px;
 }
 
 section.last .said.live {

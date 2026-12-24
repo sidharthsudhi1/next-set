@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, open, tab, settings, makePlan, startSession, logSet, stored } from './helpers.js';
-import { CODE, sse, fakeCoach, saveCode, ask, agentRoute, agentText, agentTool, agentPass } from './fake-server.js';
+import { CODE, sse, fakeCoach, saveCode, ask, agentRoute, agentText, agentTool, agentPass, openChat } from './fake-server.js';
 
 // The coach as an agent: the app sends each step of a turn to /agent and runs
 // the tools itself. Routed requests skip the service worker (see coach.spec.js).
@@ -207,10 +207,13 @@ test.describe('failures', () => {
       agent: script(
         { status: 401 },
         { status: 429 },
+        // A dropped connection and a server error are tried once more.
+        { abort: true },
         { abort: true },
         // A note is made, then the next call fails: the note must not be kept.
         agentRoute('ask'),
         agentTool('add_note', { text: KNEE }),
+        { status: 502 },
         { status: 502 },
         agentRoute('ask'),
         agentText('Fine.'),
@@ -221,20 +224,20 @@ test.describe('failures', () => {
     await saveCode(page);
     const lastError = () => page.locator('.bubble.error').last();
     await ask(page, 'one');
-    await expect(lastError()).toHaveText('The access code was not accepted. Tap Forget access code and enter it again.');
+    await expect(lastError()).toContainText('The access code was not accepted. Tap Forget access code and enter it again.');
     await ask(page, 'two');
-    await expect(lastError()).toHaveText("That's a lot of questions in a minute. Try again shortly.");
+    await expect(lastError()).toContainText("That's a lot of questions in a minute. Try again shortly.");
     await ask(page, 'three');
-    await expect(lastError()).toHaveText("The coach needs an internet connection. Try again when you're online.");
+    await expect(lastError()).toContainText("The coach needs an internet connection. Try again when you're online.");
     await ask(page, 'four');
-    await expect(lastError()).toHaveText("The coach couldn't answer just now (error 502). Try again.");
+    await expect(lastError()).toContainText("The coach couldn't answer just now (error 502). Try again.");
     await expect(progress(page)).toHaveCount(0);
     expect((await stored(page)).coach.notes).toEqual([]);
 
     await ask(page, 'five');
     await expect(replies(page)).toHaveText(['Fine.']);
     await expect(page.locator('.bubble.error')).toHaveCount(4);
-    expect(steps(calls)).toHaveLength(9);
+    expect(steps(calls)).toHaveLength(11);
     expect(calls.memory).toHaveLength(0);
     await settings(page);
     await expect(page.getByText('No notes yet.', { exact: false })).toBeVisible();
@@ -252,11 +255,112 @@ test.describe('failures', () => {
     await expect(progress(page)).toHaveText('Writing…');
     await expect.poll(() => calls.agent.length).toBe(2);
     await page.clock.fastForward(25_000);
-    await expect(page.locator('.bubble.error')).toHaveText('The coach took too long. Try again.');
+    await expect(page.locator('.bubble.error')).toContainText('The coach took too long. Try again.');
     await expect(progress(page)).toHaveCount(0);
     await ask(page, 'two');
     await expect(replies(page)).toHaveText('Fine.');
   });
+});
+
+test.describe('getting an answer after all', () => {
+  test.use({ allowedErrors: [/Failed to load resource|Fetch API cannot load/] });
+  const tryAgain = (page) => page.getByRole('button', { name: 'Try again' });
+
+  test('one server hiccup in a turn goes unnoticed', async ({ page }) => {
+    const calls = await fakeCoach(page, undefined, {
+      agent: script(agentRoute('ask'), { status: 502 }, agentText('Rest 2 minutes.'), agentPass),
+    });
+    await open(page);
+    await saveCode(page);
+    await ask(page, 'How long do I rest?');
+    await expect(replies(page)).toHaveText('Rest 2 minutes.');
+    await expect(page.locator('.bubble.error')).toHaveCount(0);
+    expect(steps(calls)).toEqual(['route', 'act', 'act', 'check']);
+    expect(calls.agent[2].body).toEqual(calls.agent[1].body);
+  });
+
+  test('Try again asks the same question once more, also after a reload', async ({ page }) => {
+    const calls = await fakeCoach(page, undefined, {
+      agent: script({ status: 429 }, { status: 429 }, agentRoute('ask'), agentText('Rest 2 minutes.'), agentPass),
+    });
+    await open(page);
+    await saveCode(page);
+    await ask(page, 'How long do I rest?');
+    await expect(page.locator('.bubble.error')).toHaveCount(1);
+    await tryAgain(page).click();
+    await expect.poll(() => calls.agent.length).toBe(2);
+    await expect(page.locator('.bubble.error')).toHaveCount(1);
+
+    await page.reload();
+    await tab(page, 'Coach');
+    await openChat(page);
+    await expect(page.locator('.unanswered')).toContainText('No answer yet.');
+    await tryAgain(page).click();
+    await expect(replies(page)).toHaveText('Rest 2 minutes.');
+    await expect(tryAgain(page)).toHaveCount(0);
+    // Asked once, and the coach doesn't see it twice.
+    expect(calls.agent[2].body.messages).toEqual([{ role: 'user', content: 'How long do I rest?' }]);
+    expect((await stored(page)).coach.chat.map((m) => m.text)).toEqual(['How long do I rest?', 'Rest 2 minutes.']);
+  });
+
+  test('Stop ends the turn at once, and a late answer changes nothing', async ({ page }) => {
+    const turn = held([agentRoute('chat'), agentText('Too late.')]);
+    const calls = await fakeCoach(page, undefined, { agent: turn.agent });
+    await open(page);
+    await saveCode(page);
+    await ask(page, 'Thanks!');
+    await release(turn, 1);
+    await expect.poll(() => turn.waiting.length).toBe(2);
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(progress(page)).toHaveCount(0);
+    await expect(page.locator('.unanswered')).toContainText('No answer yet.');
+    await page.getByLabel('Your question').fill('Next one');
+    await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled();
+    await release(turn, 2);
+    await page.waitForTimeout(300);
+    await expect(replies(page)).toHaveCount(0);
+    expect(calls.agent).toHaveLength(2);
+    expect((await stored(page)).coach.chat.map((m) => m.text)).toEqual(['Thanks!']);
+  });
+
+  test('chest pain gets the safety advice even without a connection', async ({ page }) => {
+    await fakeCoach(page, undefined, { agent: () => ({ abort: true }) });
+    await open(page);
+    await saveCode(page);
+    await ask(page, 'I got chest pain on bench.');
+    await expect(page.locator('.bubble.error')).toContainText('Please stop training and get checked by a doctor');
+  });
+});
+
+test('a waiting change comes along when the coach says to tap Apply', async ({ page }) => {
+  await fakeCoach(page, undefined, {
+    agent: script(...CHANGE, agentRoute('change'), agentText('Only you can: tap Apply on the change.'), agentPass),
+  });
+  await open(page);
+  await makePlan(page);
+  await saveCode(page);
+  await ask(page, TWO_DAYS);
+  await expect(card(page)).toBeVisible();
+  await ask(page, 'Apply it for me.');
+  await expect(replies(page).last()).toHaveText('Only you can: tap Apply on the change.');
+  await expect(page.locator('section.card.proposal')).toHaveCount(2);
+  await applyChange(page);
+  await expect(card(page).locator('.applied')).toHaveText('Applied. See Today.');
+});
+
+test('the chat shows what the coach remembered, and it can be forgotten there', async ({ page }) => {
+  await fakeCoach(page, undefined, {
+    agent: script(agentRoute('ask'), agentTool('add_note', { text: KNEE }), agentText('Noted. Take care of it.'), agentPass),
+  });
+  await open(page);
+  await saveCode(page);
+  await ask(page, 'My left knee is sore on deep squats.');
+  const noted = page.locator('.remembered');
+  await expect(noted).toContainText(`Remembered: ${KNEE}`);
+  await noted.getByRole('button', { name: `Forget: ${KNEE}` }).click();
+  await expect(noted).toHaveCount(0);
+  await settings(page);
+  await expect(page.getByText('No notes yet.', { exact: false })).toBeVisible();
 });
 
 test('the label pulses, and stays still with reduced motion', async ({ page }) => {

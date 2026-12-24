@@ -208,6 +208,24 @@ test('every tool an intent lists has a well-formed schema, and every schema is u
   }
 });
 
+test('the tools are the ones the engine runs', () => {
+  const { tools: runs } = JSON.parse(readFileSync(new URL('names.json', CONTRACT), 'utf8'));
+  assert.deepEqual(TOOLS.map((t) => t.function.name).sort(), [...runs].sort());
+});
+
+test('progress answers questions about weeks of training, and a check-in reads its lifts from the card', () => {
+  const { description } = TOOLS.find((t) => t.function.name === 'progress').function;
+  assert.match(description, /over the last 8 weeks/);
+  for (const intent of ['ask', 'change']) assert.ok(TOOLS_BY_INTENT[intent].includes('progress'), intent);
+  assert.match(SPECIALISTS.ask, /look it up with week_status, exercise_history or progress/);
+  assert.match(SPECIALISTS.ask, /^- For a stuck lift, look at its history/m);
+  assert.match(SPECIALISTS.checkin, /name one lift going up or one that is stuck/);
+});
+
+test('a change the athlete turned down is not proposed again unasked', () => {
+  assert.match(SPECIALISTS.change, /^- If the conversation shows they dismissed or undid a change, don't propose the same one again unless they ask for it\.$/m);
+});
+
 test('propose_change offers exactly the names the engine reads', () => {
   const names = JSON.parse(readFileSync(new URL('names.json', CONTRACT), 'utf8'));
   const { properties } = TOOLS.find((t) => t.function.name === 'propose_change').function.parameters;
