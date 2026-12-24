@@ -11,6 +11,7 @@
 
 use crate::catalog::{Exercise, Load, exercise};
 use crate::log::{SetLog, WorkoutLog, e1rm, fmt_kg};
+use crate::plates::BAR_KG;
 use crate::program::PlannedExercise;
 use crate::standards::{Athlete, Sex, beginner_max};
 
@@ -94,9 +95,6 @@ pub fn increment_kg(exercise_id: &str) -> f32 {
         _ => 2.5,
     }
 }
-
-/// What the empty bar weighs.
-const BAR_KG: f32 = 20.0;
 
 /// The lightest load the equipment makes: the empty bar, or one step.
 fn lightest_kg(ex: &Exercise) -> f32 {

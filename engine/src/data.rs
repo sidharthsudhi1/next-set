@@ -359,9 +359,10 @@ mod tests {
         first.reps = 8;
         first.done = true;
         data.finish_workout(1_500);
-        // Same session again, so the same first exercise.
+        // Same session again, so the same first exercise; ramp sets aside.
         data.start_workout(0, 2_000, 0, None);
-        assert_eq!(data.active.unwrap().exercises[0].sets[0].weight_kg, 82.5);
+        let sets = &data.active.unwrap().exercises[0].sets;
+        assert_eq!(sets.iter().find(|s| s.counts()).unwrap().weight_kg, 82.5);
     }
 
     #[test]
@@ -489,10 +490,12 @@ mod tests {
         let w = data.active.as_ref().unwrap();
         assert!(w.deload);
         let e = &w.exercises[0];
-        assert_eq!(usize::from(planned.sets.div_ceil(2)), e.sets.len());
+        // Ramp sets aside.
+        let working: Vec<_> = e.sets.iter().filter(|s| s.counts()).collect();
+        assert_eq!(usize::from(planned.sets.div_ceil(2)), working.len());
         assert_eq!(e.planned.rir_min, planned.rir_min + 2);
         // Next target would be 100 kg; the deload asks for 10% less on a real plate step.
-        assert_eq!(e.sets[0].weight_kg, 90.0);
+        assert_eq!(working[0].weight_kg, 90.0);
         for s in &mut data.active.as_mut().unwrap().exercises[0].sets {
             s.done = true;
         }
@@ -502,7 +505,8 @@ mod tests {
         data.start_workout(0, 3_000, 102, None);
         let w = data.active.as_ref().unwrap();
         assert!(!w.deload);
-        assert_eq!(w.exercises[0].sets[0].weight_kg, 100.0);
+        let sets = &w.exercises[0].sets;
+        assert_eq!(sets.iter().find(|s| s.counts()).unwrap().weight_kg, 100.0);
     }
 
     #[test]
@@ -628,7 +632,9 @@ mod tests {
             .iter()
             .find(|e| e.planned.exercise_id == "bench-press")
             .expect("upper A benches");
-        assert!(bench.sets.iter().all(|s| s.weight_kg == 37.5), "{bench:?}");
-        assert!(bench.sets.iter().all(|s| s.reps == bench.planned.rep_max));
+        // Ramp sets aside.
+        let working = || bench.sets.iter().filter(|s| s.counts());
+        assert!(working().all(|s| s.weight_kg == 37.5), "{bench:?}");
+        assert!(working().all(|s| s.reps == bench.planned.rep_max));
     }
 }

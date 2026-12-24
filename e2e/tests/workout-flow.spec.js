@@ -62,7 +62,8 @@ test('a warm-up set gets a W, keeps the numbering for working sets, and adds no 
   await sheet.getByRole('button', { name: /^Warm-up/ }).click();
   await expect(sheet).toBeHidden();
   await expect(card(page).locator('.set .n')).toHaveText(['W', '1', '2']);
-  await expect(page.locator('section.wk-tag .tag-sub')).toHaveText('Set 1 of 3 · Warm-up');
+  // Warm-ups are counted apart from the sets after them.
+  await expect(page.locator('section.wk-tag .tag-sub')).toHaveText('Warm-up 1 of 1');
   await logSet(page, 0, { kg: 40, reps: 10 });
   await logSet(page, 1, { kg: 60, reps: 8 });
   expect((await exercises(page))[0].sets.map((s) => s.kind ?? 'normal')).toEqual(['warmup', 'normal', 'normal']);

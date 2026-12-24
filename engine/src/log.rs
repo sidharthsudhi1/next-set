@@ -1,6 +1,8 @@
 //! Workout logging: starting a session, finishing it, and reading history.
 
 use crate::block::{deload_dose, deload_kg};
+use crate::catalog::{Load, exercise};
+use crate::plates::{PLATES_KG, ramp};
 use crate::program::{PlannedExercise, Session};
 use crate::progression::{Step, Target, after_first_set, next_target};
 use crate::standards::Athlete;
@@ -138,6 +140,18 @@ impl ExerciseLog {
         })
     }
 
+    /// Drops the warm-ups still to do once a working set is done: they were
+    /// skipped, and a warm-up after the work warms nothing up.
+    pub fn skip_warm_ups(&mut self) {
+        if self
+            .sets
+            .iter()
+            .any(|s| s.done && s.kind != SetKind::Warmup)
+        {
+            self.sets.retain(|s| s.done || s.kind != SetKind::Warmup);
+        }
+    }
+
     /// Puts `kg` on the working sets still to do.
     pub fn use_weight(&mut self, kg: f32) {
         for s in self
@@ -240,11 +254,30 @@ fn fresh_sets(
     ]
 }
 
+fn barbell(exercise_id: &str) -> bool {
+    exercise(exercise_id).is_some_and(|e| e.load() == Load::Barbell)
+}
+
+/// Warm-up sets climbing to the first working weight of `sets`, put first.
+fn add_ramp(sets: &mut Vec<SetLog>) {
+    let work_kg = sets.first().map_or(0.0, |s| s.weight_kg);
+    let warm = ramp(work_kg, &PLATES_KG)
+        .into_iter()
+        .map(|(weight_kg, reps)| SetLog {
+            weight_kg,
+            reps,
+            kind: SetKind::Warmup,
+            ..SetLog::default()
+        });
+    sets.splice(0..0, warm);
+}
+
 impl WorkoutLog {
     /// A fresh workout for `session`. Weights and reps start at the
     /// auto-progression target, so a set on target is one tap. A rough
     /// readiness check takes a set off each exercise. A deload week halves
-    /// the sets, lightens the load and leaves more reps in reserve.
+    /// the sets, lightens the load and leaves more reps in reserve. The first
+    /// barbell lift starts with ramp sets; one is enough.
     pub fn start(
         session: &Session,
         session_index: usize,
@@ -254,7 +287,7 @@ impl WorkoutLog {
         readiness: Option<Readiness>,
         deload: bool,
     ) -> Self {
-        let exercises = session
+        let mut exercises: Vec<ExerciseLog> = session
             .exercises
             .iter()
             .map(|pe| {
@@ -276,6 +309,12 @@ impl WorkoutLog {
                 }
             })
             .collect();
+        if let Some(e) = exercises
+            .iter_mut()
+            .find(|e| barbell(&e.planned.exercise_id))
+        {
+            add_ramp(&mut e.sets);
+        }
         Self {
             started_ms: now_ms,
             session_index,
@@ -305,8 +344,22 @@ impl WorkoutLog {
                 .unwrap_or_else(|| e.planned.exercise_id.clone());
             e.swapped_from = (plan_id != exercise_id).then_some(plan_id);
             e.planned.exercise_id = exercise_id.to_string();
-            let count = e.sets.len().clamp(1, usize::from(u8::MAX)) as u8;
+            let working = e.sets.iter().filter(|s| s.kind != SetKind::Warmup).count();
+            let count = working.clamp(1, usize::from(u8::MAX)) as u8;
             e.sets = fresh_sets(&e.planned, history, athlete, count, self.started_ms);
+        }
+        // The ramp goes with the first barbell lift, unless another has one.
+        let first = self
+            .exercises
+            .iter()
+            .position(|e| barbell(&e.planned.exercise_id));
+        let warm_elsewhere = self
+            .exercises
+            .iter()
+            .enumerate()
+            .any(|(i, e)| i != ei && e.sets.iter().any(|s| s.kind == SetKind::Warmup));
+        if first == Some(ei) && !warm_elsewhere {
+            add_ramp(&mut self.exercises[ei].sets);
         }
     }
 
@@ -541,6 +594,7 @@ pub fn fmt_set(set: &SetLog) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plates::{PLATES_KG, ramp};
 
     #[test]
     fn minutes_round_from_start_to_finish() {
@@ -730,6 +784,146 @@ mod tests {
         w.remove_exercise(0);
         w.remove_exercise(3);
         assert_eq!(w.exercises.len(), 1);
+    }
+
+    /// A curl, then the bench at 100 kg × 8 and the row at 60 kg × 8, last
+    /// done a week before `WEEK`.
+    const WEEK: i64 = 7 * 24 * 3600 * 1000;
+    fn ramp_session() -> (Session, Vec<WorkoutLog>) {
+        let mut last = workout("db-curl", vec![set(12.0, 8, Some(2)); 3]);
+        for (id, kg) in [("bench-press", 100.0), ("barbell-row", 60.0)] {
+            let e = workout(id, vec![set(kg, 8, Some(2)); 3])
+                .exercises
+                .remove(0);
+            last.exercises.push(e);
+        }
+        let session = Session {
+            name: "Upper A".into(),
+            exercises: last.exercises.iter().map(|e| e.planned.clone()).collect(),
+        };
+        (session, vec![last])
+    }
+
+    fn kinds(e: &ExerciseLog) -> Vec<(f32, u8, SetKind)> {
+        e.sets
+            .iter()
+            .map(|s| (s.weight_kg, s.reps, s.kind))
+            .collect()
+    }
+
+    fn warm_ups(e: &ExerciseLog) -> Vec<(f32, u8)> {
+        e.sets
+            .iter()
+            .filter(|s| s.kind == SetKind::Warmup)
+            .map(|s| (s.weight_kg, s.reps))
+            .collect()
+    }
+
+    #[test]
+    fn the_first_barbell_lift_starts_with_a_ramp() {
+        let (session, history) = ramp_session();
+        let a = Athlete::default();
+        let w = WorkoutLog::start(&session, 0, &history, &a, WEEK, None, false);
+        // The curl isn't a barbell lift; the bench is the first; the row
+        // starts warm.
+        assert!(warm_ups(&w.exercises[0]).is_empty());
+        let bench = kinds(&w.exercises[1]);
+        assert_eq!(
+            bench[..2],
+            [(20.0, 8, SetKind::Warmup), (70.0, 3, SetKind::Warmup)]
+        );
+        assert_eq!(bench.len(), 5);
+        assert!(bench[2..].iter().all(|s| s.0 == 100.0 && s.2.is_normal()));
+        assert!(w.exercises[1].sets.iter().all(|s| !s.done));
+        assert!(warm_ups(&w.exercises[2]).is_empty());
+
+        // A deload ramps to its lighter weight.
+        let d = WorkoutLog::start(&session, 0, &history, &a, WEEK, None, true);
+        let work = d.exercises[1].sets.last().unwrap().weight_kg;
+        assert!(work < 100.0);
+        assert_eq!(warm_ups(&d.exercises[1]), ramp(work, &PLATES_KG));
+
+        // A first time on the lift has no weight yet, so no ramp.
+        let w = WorkoutLog::start(&session, 0, &[], &a, WEEK, None, false);
+        assert!(w.exercises.iter().all(|e| warm_ups(e).is_empty()));
+    }
+
+    #[test]
+    fn ramp_sets_count_toward_no_volume_record_or_progression() {
+        let (session, history) = ramp_session();
+        let a = Athlete::default();
+        let mut w = WorkoutLog::start(&session, 0, &history, &a, WEEK, None, false);
+        for s in w.exercises.iter_mut().flat_map(|e| &mut e.sets) {
+            s.done = true;
+        }
+        let mut cold = w.clone();
+        cold.exercises[1].sets.retain(|s| s.kind != SetKind::Warmup);
+        assert_ne!(w, cold);
+        let with = |x: &WorkoutLog| [history.clone(), vec![x.clone()]].concat();
+        let bench = &session.exercises[1];
+        assert_eq!(
+            next_target(bench, &with(&w), &a, 2 * WEEK),
+            next_target(bench, &with(&cold), &a, 2 * WEEK)
+        );
+        assert_eq!(
+            crate::volume::logged_volume(&with(&w), 0),
+            crate::volume::logged_volume(&with(&cold), 0)
+        );
+        assert_eq!(volume_kg(&w), volume_kg(&cold));
+        assert_eq!(
+            personal_records(&history, &w),
+            personal_records(&history, &cold)
+        );
+        for reps in RECORD_REPS {
+            assert_eq!(
+                best_for_reps(&with(&w), "bench-press", reps),
+                best_for_reps(&with(&cold), "bench-press", reps)
+            );
+        }
+    }
+
+    #[test]
+    fn warm_ups_left_for_a_working_set_are_dropped() {
+        let (session, history) = ramp_session();
+        let a = Athlete::default();
+        let mut w = WorkoutLog::start(&session, 0, &history, &a, WEEK, None, false);
+        let e = &mut w.exercises[1];
+        // The bar, done: nothing skipped yet.
+        e.sets[0].done = true;
+        e.skip_warm_ups();
+        assert_eq!(e.sets.len(), 5);
+        // Set 1 before 70 kg × 3: that warm-up was skipped.
+        e.sets[2].done = true;
+        e.skip_warm_ups();
+        assert_eq!(
+            kinds(e),
+            [
+                (20.0, 8, SetKind::Warmup),
+                (100.0, 9, SetKind::Normal),
+                (100.0, 9, SetKind::Normal),
+                (100.0, 9, SetKind::Normal)
+            ]
+        );
+        assert_eq!(e.sets.iter().filter(|s| s.done).count(), 2);
+    }
+
+    #[test]
+    fn a_swap_keeps_the_working_sets_and_ramps_only_the_first_barbell_lift() {
+        let (session, history) = ramp_session();
+        let a = Athlete::default();
+        let mut w = WorkoutLog::start(&session, 0, &history, &a, WEEK, None, false);
+        // To dumbbells: no ramp, and the 3 working sets stay 3.
+        w.swap(1, "db-bench-press", &history, &a);
+        assert_eq!(w.exercises[1].sets.len(), 3);
+        assert!(warm_ups(&w.exercises[1]).is_empty());
+        // Back to the bar: the first barbell lift again, so the ramp too.
+        w.swap(1, "bench-press", &history, &a);
+        assert_eq!(warm_ups(&w.exercises[1]), [(20.0, 8), (70.0, 3)]);
+        assert_eq!(w.exercises[1].sets.len(), 5);
+        // A barbell curl first: the bench already has the ramp, so one is enough.
+        w.swap(0, "barbell-curl", &history, &a);
+        assert!(warm_ups(&w.exercises[0]).is_empty());
+        assert_eq!(w.exercises[0].sets.len(), 3);
     }
 
     /// "Later": the station is taken, so the open exercise goes after the

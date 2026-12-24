@@ -12,13 +12,14 @@ use crate::{
     RestTimer, Tab, WorkoutOpen, fmt_clock, fmt_length, local_week, now_ms, scroll_to_top,
 };
 use engine::block::{DELOAD_ADVICE, deload_dose, deload_kg};
-use engine::catalog::{Exercise, alternatives, exercise};
+use engine::catalog::{Exercise, Load, alternatives, exercise};
 use engine::cues::cues;
 use engine::data::AppData;
 use engine::log::{
     Feel, Readiness, SetKind, SetLog, WorkoutLog, e1rm, fmt_kg, last_sets, personal_records,
     sets_done, volume_kg,
 };
+use engine::plates::{PLATES_KG, per_side};
 use engine::program::{PlannedExercise, Session, fmt_rest};
 use engine::progression::{Step, next_target};
 use engine::warmup::{Move, minutes, warm_up};
@@ -875,8 +876,18 @@ fn WorkoutTag(
         state.with(|d| {
             let e = d.active.as_ref()?.exercises.get(ei)?;
             let s = e.sets.get(si)?;
-            let mut label = format!("Set {} of {}", si + 1, e.sets.len());
-            if !s.kind.is_normal() {
+            // Warm-ups and the sets after them are counted apart, as the
+            // rows number them: "Warm-up 2 of 3", then "Set 1 of 3".
+            let warm = s.kind == SetKind::Warmup;
+            let alike = |x: &&SetLog| (x.kind == SetKind::Warmup) == warm;
+            let n = e.sets[..=si].iter().filter(alike).count();
+            let of = e.sets.iter().filter(alike).count();
+            let mut label = if warm {
+                format!("Warm-up {n} of {of}")
+            } else {
+                format!("Set {n} of {of}")
+            };
+            if !s.kind.is_normal() && !warm {
                 label = format!("{label} · {}", s.kind.name());
             }
             Some((
@@ -933,6 +944,16 @@ fn WorkoutTag(
         let (ei, _) = next_set.get()?;
         let t = targets.with(|r| r.get(ei).and_then(|t| t.0.clone()))?;
         Some((ei, t))
+    };
+    // What a warm-up set warms up for: the exercise's first working set.
+    let ramp_note = move || {
+        let (ei, si) = next_set.get()?;
+        state.with(|d| {
+            let e = d.active.as_ref()?.exercises.get(ei)?;
+            (e.sets.get(si)?.kind == SetKind::Warmup).then_some(())?;
+            let w = e.sets.iter().find(|s| s.working())?;
+            Some(format!("Warming up for {}.", dose(w.weight_kg, w.reps)))
+        })
     };
     // How far to take an open set 1, while it's still to do.
     let open_note = move || {
@@ -1079,7 +1100,7 @@ fn WorkoutTag(
                                                     .get()
                                                     .or_else(|| {
                                                         (shows.get() != Shows::Done)
-                                                            .then(|| open_note().map(str::to_string).or_else(why))
+                                                            .then(|| ramp_note().or_else(|| open_note().map(str::to_string)).or_else(why))
                                                             .flatten()
                                                     })
                                             }}
@@ -1260,17 +1281,32 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
             .as_ref()
             .and_then(|w| w.exercises.get(ei))
             .map(|e| e.planned.clone());
+        // Last time's sets, warm-ups against warm-ups and the rest against
+        // the rest, so a ramp doesn't shift them.
+        let now = d
+            .active
+            .as_ref()
+            .and_then(|w| w.exercises.get(ei))
+            .map_or(&[][..], |e| e.sets.as_slice());
         let previous = planned
             .as_ref()
             .and_then(|p| last_sets(&d.logs, &p.exercise_id))
-            .map(|sets| {
-                sets.iter()
-                    .map(|s| {
-                        if s.weight_kg > 0.0 {
-                            format!("{} × {}", fmt_kg(s.weight_kg), s.reps)
-                        } else {
-                            format!("{} reps", s.reps)
-                        }
+            .map(|last| {
+                let warm = |s: &SetLog| s.kind == SetKind::Warmup;
+                now.iter()
+                    .enumerate()
+                    .map(|(si, s)| {
+                        let nth = now[..si].iter().filter(|x| warm(x) == warm(s)).count();
+                        last.iter()
+                            .filter(|x| warm(x) == warm(s))
+                            .nth(nth)
+                            .map(|s| {
+                                if s.weight_kg > 0.0 {
+                                    format!("{} × {}", fmt_kg(s.weight_kg), s.reps)
+                                } else {
+                                    format!("{} reps", s.reps)
+                                }
+                            })
                     })
                     .collect::<Vec<_>>()
             })
@@ -1414,7 +1450,7 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
         </div>
         {(0..n)
             .map(|si| {
-                let prev = previous.get(si).cloned();
+                let prev = previous.get(si).cloned().flatten();
                 view! { <SetRow ei si rest_s prev rep_hint=rep_hint.clone() rir_hint=rir_hint.clone() /> }
             })
             .collect_view()}
@@ -1561,6 +1597,9 @@ fn WarmUpCard(warm_open: Memo<bool>, moves: Memo<Vec<&'static Move>>) -> impl In
     }
 }
 
+/// Rest after a warm-up set, in seconds.
+const WARM_UP_REST_S: u16 = 60;
+
 fn get_set(d: &AppData, ei: usize, si: usize) -> Option<&SetLog> {
     d.active.as_ref()?.exercises.get(ei)?.sets.get(si)
 }
@@ -1629,6 +1668,23 @@ fn SetRow(
     // that set 1 offers. Typing stores what is typed, so a field that already
     // says the set's weight is left alone.
     let kg = Memo::new(move |_| state.with(|d| get_set(d, ei, si).map(|s| s.weight_kg)));
+    // The plates a side, under the next set of a barbell lift only.
+    let plates = Memo::new(move |_| {
+        state.with(|d| {
+            let e = d.active.as_ref()?.exercises.get(ei)?;
+            let barbell =
+                exercise(&e.planned.exercise_id).is_some_and(|x| x.load() == Load::Barbell);
+            let next = e.sets.iter().position(|s| !s.done);
+            (barbell && next == Some(si)).then_some(())?;
+            let side = per_side(e.sets[si].weight_kg, &PLATES_KG)?;
+            Some(if side.is_empty() {
+                "Empty bar".to_string()
+            } else {
+                let each: Vec<String> = side.iter().map(|&p| fmt_kg(p)).collect();
+                format!("Each side: {}", each.join(" + "))
+            })
+        })
+    });
     Effect::new(move |_| {
         if let (Some(kg), Some(el)) = (kg.get(), weight_input.get())
             && parse_num(&el.value()).unwrap_or(0.0) != kg
@@ -1688,7 +1744,16 @@ fn SetRow(
             }
         });
         if rest {
-            timer.start(rest_s);
+            // A warm-up rests about as long as changing the plates takes.
+            let warm = state
+                .with_untracked(|d| get_set(d, ei, si).is_some_and(|s| s.kind == SetKind::Warmup));
+            timer.start(if warm { WARM_UP_REST_S } else { rest_s });
+            // Warm-ups left behind a working set were skipped.
+            state.update(|d| {
+                if let Some(e) = d.active.as_mut().and_then(|w| w.exercises.get_mut(ei)) {
+                    e.skip_warm_ups();
+                }
+            });
         }
         if needs_reps && let Some(input) = reps_input.get() {
             let _ = input.focus();
@@ -1848,6 +1913,7 @@ fn SetRow(
                 </button>
             </div>
         </div>
+        {move || plates.get().map(|t| view! { <p class="plates">{t}</p> })}
     }
 }
 

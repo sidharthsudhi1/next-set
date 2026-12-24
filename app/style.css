@@ -1332,6 +1332,15 @@ details.why p {
   font-weight: 700;
 }
 
+/* The plates a side for the next set, under its row, past the set number. */
+.plates {
+  margin: 0 0 4px;
+  padding-left: 28px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .set .prev {
   color: var(--muted);
   font-size: 12px;

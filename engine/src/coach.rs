@@ -167,8 +167,8 @@ pub(crate) fn set_text(s: &SetLog) -> String {
     };
     let mut tags = Vec::new();
     match s.kind {
-        SetKind::Normal => {}
-        SetKind::Warmup => tags.push("warm-up".to_string()),
+        // The coach never sees warm-ups: they count for nothing.
+        SetKind::Normal | SetKind::Warmup => {}
         SetKind::Drop => tags.push("drop set".to_string()),
         SetKind::Failure => tags.push("to failure".to_string()),
     }
@@ -205,10 +205,11 @@ pub(crate) fn workout_lines(out: &mut String, w: &WorkoutLog, date: &dyn Fn(i64)
         );
     }
     for e in &w.exercises {
+        // Warm-ups count for nothing, so they're left out.
         let sets = e
             .sets
             .iter()
-            .filter(|s| s.done)
+            .filter(|s| s.done && s.counts())
             .map(set_text)
             .collect::<Vec<_>>();
         if !sets.is_empty() {
@@ -616,7 +617,11 @@ mod tests {
         };
         let text = context(&d, 2 * DAY_MS, week(0), &date);
         assert!(text.contains("Before: sleep poor, energy poor, freshness good (rough day: one set fewer per exercise)\n"));
-        assert!(text.contains("- Bench Press: 60 kg x 8 (warm-up, 2 in reserve), 60 kg x 8 (to failure)\n  Athlete's note: Left shoulder pinched\n"));
+        // Warm-ups count for nothing, and ramp sets put some before every
+        // first barbell lift, so the coach doesn't see them.
+        assert!(text.contains(
+            "- Bench Press: 60 kg x 8 (to failure)\n  Athlete's note: Left shoulder pinched\n"
+        ));
     }
 
     #[test]

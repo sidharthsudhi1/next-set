@@ -22,6 +22,7 @@
 //!   say about one rep fewer than they really have (Halperin et al. 2022).
 
 use engine::log::{ExerciseLog, SetLog, WorkoutLog};
+use engine::plates::{PLATES_KG, per_side, ramp};
 use engine::program::PlannedExercise;
 use engine::progression::{Step, Target, after_first_set, increment_kg, next_target};
 use engine::standards::Athlete;
@@ -875,83 +876,76 @@ fn section_taken() {
 
 // ---------- 5. Ramp sets and plate maths ----------
 
-fn load(kg: f64, plates: &[f64]) -> Vec<f64> {
-    let mut side = (kg - 20.0) / 2.0;
-    let mut out = Vec::new();
-    for &p in plates {
-        while side + 1e-6 >= p {
-            out.push(p);
-            side -= p;
-        }
-    }
-    out
-}
-
 /// Plates moved (both sides) going from one stack to the next: plates
 /// stack outward, so everything outside the shared base comes off.
-fn moves(from: &[f64], to: &[f64]) -> usize {
+fn moves(from: &[f32], to: &[f32]) -> usize {
     let common = from.iter().zip(to).take_while(|(a, b)| a == b).count();
     2 * ((from.len() - common) + (to.len() - common))
 }
 
+/// The share of the working weight a ramp step aims at, from its reps.
+fn share(reps: u8) -> f64 {
+    match reps {
+        5 => 0.5,
+        3 => 0.7,
+        _ => 0.85,
+    }
+}
+
+/// For every working weight 60-200 kg in 2.5 kg steps, means of: plates
+/// moved when each set of a 50/70/85% ramp is loaded on its own, plates
+/// moved with the engine's ramp, and how far the engine's steps are from
+/// their shares (points).
+fn ramp_stats(plates: &[f32]) -> (f64, f64, f64) {
+    let side = |kg: f64| per_side(kg as f32, plates).unwrap_or_default();
+    let (mut greedy, mut added, mut miss) = (Vec::new(), Vec::new(), Vec::new());
+    let mut w = 60.0;
+    while w <= 200.0 {
+        // Each set loaded largest plates first, at the shares rounded to 2.5 kg.
+        let mut prev = Vec::new();
+        let mut m = 0;
+        for kg in [0.5, 0.7, 0.85]
+            .map(|f: f64| ((w * f / 2.5).round() * 2.5).max(20.0))
+            .into_iter()
+            .chain([w])
+        {
+            let s = side(kg);
+            m += moves(&prev, &s);
+            prev = s;
+        }
+        greedy.push(m as f64);
+        // The engine's ramp, from the bar.
+        let mut prev = Vec::new();
+        let mut m = 0;
+        for (kg, reps) in ramp(w as f32, plates).into_iter().skip(1) {
+            let s = side(f64::from(kg));
+            m += moves(&prev, &s);
+            prev = s;
+            miss.push((f64::from(kg) / w - share(reps)).abs() * 100.0);
+        }
+        added.push((m + moves(&prev, &side(w))) as f64);
+        w += 2.5;
+    }
+    (mean(&greedy), mean(&added), mean(&miss))
+}
+
+const PLATE_SETS: [(&str, &[f32]); 2] = [
+    ("25, 20, 15, 10, 5, 2.5, 1.25", &PLATES_KG),
+    ("20, 10, 5, 2.5, 1.25", &[20.0, 10.0, 5.0, 2.5, 1.25]),
+];
+
 fn section_plates() {
     println!("## 5. Ramp sets: plates moved\n");
     println!(
-        "Ramp bar x 8, 50%, 70%, 85%, then the working weight, for every working weight 60-200 kg in 2.5 kg steps. Greedy = each set loaded largest plates first. Add-only = each ramp weight is the closest prefix of the working weight's plate stack, so plates only go on.\n"
+        "Ramp bar x 8, about 50%, 70%, 85%, then the working weight, for every working weight 60-200 kg in 2.5 kg steps. Greedy = each set loaded largest plates first. Add-only = the engine's ramp: each step is the working weight's plates up to some point, so plates only go on.\n"
     );
     println!(
         "| Plates in the gym | Greedy: plates moved | Add-only: plates moved | Add-only: average miss of the ramp % |"
     );
     println!("|---|---|---|---|");
-    for (name, plates) in [
-        (
-            "25, 20, 15, 10, 5, 2.5, 1.25",
-            vec![25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25],
-        ),
-        ("20, 10, 5, 2.5, 1.25", vec![20.0, 10.0, 5.0, 2.5, 1.25]),
-    ] {
-        let mut greedy = Vec::new();
-        let mut addonly = Vec::new();
-        let mut miss = Vec::new();
-        let mut w = 60.0;
-        while w <= 200.0 {
-            let work = load(w, &plates);
-            let ramp: Vec<f64> = [0.5, 0.7, 0.85]
-                .iter()
-                .map(|f| ((w * f / 2.5).round() * 2.5).max(20.0))
-                .collect();
-            // Greedy.
-            let mut prev: Vec<f64> = Vec::new();
-            let mut m = 0;
-            for r in ramp.iter().chain(std::iter::once(&w)) {
-                let s = load(*r, &plates);
-                m += moves(&prev, &s);
-                prev = s;
-            }
-            greedy.push(m as f64);
-            // Add-only: prefixes of the working stack.
-            let prefixes: Vec<(f64, usize)> = (0..=work.len())
-                .map(|k| (20.0 + 2.0 * work[..k].iter().sum::<f64>(), k))
-                .collect();
-            let mut prev_k = 0;
-            for (f, r) in [0.5, 0.7, 0.85].iter().zip(&ramp) {
-                let (kg, k) = *prefixes
-                    .iter()
-                    .filter(|(_, k)| *k >= prev_k && *k < work.len())
-                    .min_by(|a, b| (a.0 - r).abs().total_cmp(&(b.0 - r).abs()))
-                    .unwrap_or(&(prefixes[prev_k].0, prev_k));
-                miss.push((kg / w - f).abs() * 100.0);
-                prev_k = k;
-            }
-            addonly.push(2.0 * work.len() as f64);
-            w += 2.5;
-        }
-        println!(
-            "| {name} | {:.1} | {:.1} | {:.1} points |",
-            mean(&greedy),
-            mean(&addonly),
-            mean(&miss)
-        );
+    for (name, plates) in PLATE_SETS {
+        let (greedy, added, miss) = ramp_stats(plates);
+        println!("| {name} | {greedy:.1} | {added:.1} | {miss:.1} points |");
     }
     println!();
 }
@@ -1050,6 +1044,15 @@ mod targets {
     fn t6_when_strength_drops_slowly_the_weight_is_not_cut_too_far() {
         let r = back_after(10.0, 0.005);
         assert!(r.junk <= 3.0, "{:.2} of 9 sets", r.junk);
+    }
+
+    #[test]
+    fn t10_a_ramp_moves_few_plates_and_stays_near_its_shares() {
+        for (name, plates) in PLATE_SETS {
+            let (_, added, miss) = ramp_stats(plates);
+            assert!(added <= 9.0, "{name}: {added:.1} plates moved");
+            assert!(miss <= 12.0, "{name}: {miss:.1} points off");
+        }
     }
 
     #[test]
