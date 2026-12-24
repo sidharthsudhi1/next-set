@@ -87,13 +87,13 @@ test.describe('failures', () => {
     await saveCode(page);
     const lastError = () => page.locator('.bubble.error').last();
     await ask(page, 'one');
-    await expect(lastError()).toHaveText('The access code was not accepted. Tap Forget access code and enter it again.');
+    await expect(lastError()).toContainText('The access code was not accepted. Tap Forget access code and enter it again.');
     await ask(page, 'two');
-    await expect(lastError()).toHaveText("That's a lot of questions in a minute. Try again shortly.");
+    await expect(lastError()).toContainText("That's a lot of questions in a minute. Try again shortly.");
     await ask(page, 'three');
-    await expect(lastError()).toHaveText("The coach needs an internet connection. Try again when you're online.");
+    await expect(lastError()).toContainText("The coach needs an internet connection. Try again when you're online.");
     await ask(page, 'four');
-    await expect(lastError()).toHaveText('The coach sent an empty reply. Try again.');
+    await expect(lastError()).toContainText('The coach sent an empty reply. Try again.');
     await ask(page, 'five');
     await expect(page.locator('.bubble.coach')).toHaveText(['Good work.']);
     await expect(page.locator('.bubble.error')).toHaveCount(4);

@@ -29,7 +29,14 @@ const MESSAGE_CHARS: usize = 2_000;
 /// How long one `/agent` call may take.
 const CALL: Duration = Duration::from_secs(25);
 
+/// How long to wait before the one retry of a turn.
+const PAUSE_MS: i32 = 1_500;
+
 pub use engine::agent::Mode;
+
+/// What the review and check-in buttons ask.
+pub const REVIEW: &str = "Review my last workout.";
+pub const CHECKIN: &str = "Give me my weekly check-in.";
 
 /// Shared coach state, so a reply keeps streaming while you switch tabs.
 #[derive(Clone, Copy)]
@@ -42,6 +49,10 @@ pub struct Coach {
     pub errors: RwSignal<Vec<(String, String)>>,
     pub busy: RwSignal<bool>,
     pub code: RwSignal<Option<String>>,
+    /// Counts questions and stops, so an answer to a stopped one is dropped.
+    turn: StoredValue<u32>,
+    /// Ends the call in flight.
+    call: StoredValue<Option<AbortController>, LocalStorage>,
 }
 
 fn storage() -> Option<web_sys::Storage> {
@@ -79,6 +90,8 @@ impl Coach {
             errors: RwSignal::new(Vec::new()),
             busy: RwSignal::new(false),
             code: RwSignal::new(code),
+            turn: StoredValue::new(0),
+            call: StoredValue::new_local(None),
         }
     }
 
@@ -104,25 +117,73 @@ impl Coach {
     /// while an answer is still coming, or before an access code is saved.
     pub fn ask(&self, mode: Mode, text: &str, state: RwSignal<AppData>) {
         let text = text.trim();
+        if text.is_empty()
+            || !configured()
+            || self.code.with_untracked(Option::is_none)
+            || self.busy.get_untracked()
+        {
+            return;
+        }
+        let asked_id = new_id();
+        state.update(|d| {
+            d.coach.add_message(ChatMessage {
+                id: asked_id.clone(),
+                at_ms: now_ms(),
+                from: Speaker::Athlete,
+                text: text.to_string(),
+            })
+        });
+        self.answer(mode, text, asked_id, state);
+    }
+
+    /// Asks the last question again, when it has no answer.
+    pub fn retry(&self, state: RwSignal<AppData>) {
+        let last = state.with_untracked(|d| d.coach.chat.last().cloned());
+        let Some(m) = last.filter(|m| m.from == Speaker::Athlete) else {
+            return;
+        };
+        if self.busy.get_untracked() {
+            return;
+        }
+        let mode = match m.text.as_str() {
+            REVIEW => Mode::Review,
+            CHECKIN => Mode::Checkin,
+            _ => Mode::Chat,
+        };
+        self.errors.update(|e| e.retain(|(id, _)| *id != m.id));
+        self.answer(mode, &m.text, m.id, state);
+    }
+
+    /// Ends the turn now. Its question stays, to try again.
+    pub fn stop(&self) {
+        self.turn.update_value(|n| *n += 1);
+        if let Some(call) = self.call.try_update_value(Option::take).flatten() {
+            call.abort();
+        }
+        self.pending.set(None);
+        self.progress.set(None);
+        self.busy.set(false);
+    }
+
+    /// Answers the question saved last in the chat, as `asked_id`.
+    fn answer(&self, mode: Mode, text: &str, asked_id: String, state: RwSignal<AppData>) {
         let (Some(url), Some(code)) = (URL.filter(|u| !u.is_empty()), self.code.get_untracked())
         else {
             return;
         };
-        if text.is_empty() || self.busy.get_untracked() {
-            return;
-        }
+        // The data as it was before the question, which the turn adds itself.
+        let mut before = state.get_untracked();
+        before.coach.chat.retain(|m| m.id != asked_id);
         // For a Worker without /agent: the conversation so far, from the
         // saved chat, then the new question.
-        let mut history: Vec<(&str, String)> = state.with_untracked(|d| {
-            let chat = &d.coach.chat;
-            chat[chat.len().saturating_sub(HISTORY)..]
-                .iter()
-                .map(|m| match m.from {
-                    Speaker::Athlete => ("user", m.text.clone()),
-                    Speaker::Coach => ("assistant", m.text.clone()),
-                })
-                .collect()
-        });
+        let chat = &before.coach.chat;
+        let mut history: Vec<(&str, String)> = chat[chat.len().saturating_sub(HISTORY)..]
+            .iter()
+            .map(|m| match m.from {
+                Speaker::Athlete => ("user", m.text.clone()),
+                Speaker::Coach => ("assistant", m.text.clone()),
+            })
+            .collect();
         history.push(("user", text.to_string()));
         // The proxy wants the conversation to start with the athlete.
         let start = history
@@ -135,24 +196,13 @@ impl Coach {
                 serde_json::json!({ "role": role, "content": content.chars().take(MESSAGE_CHARS).collect::<String>() })
             })
             .collect();
-        let context =
-            state.with_untracked(|d| engine::coach::context(d, now_ms(), this_week(), &fmt_date));
+        let context = engine::coach::context(&before, now_ms(), this_week(), &fmt_date);
         let body =
             serde_json::json!({ "mode": mode.as_str(), "context": context, "messages": messages })
                 .to_string();
-        // The turn reads the chat before the new question, which it adds itself.
-        let turn =
-            state.with_untracked(|d| Turn::start(mode, text, d, now_ms(), this_week(), &fmt_date));
-
-        let asked_id = new_id();
-        state.update(|d| {
-            d.coach.add_message(ChatMessage {
-                id: asked_id.clone(),
-                at_ms: now_ms(),
-                from: Speaker::Athlete,
-                text: text.to_string(),
-            })
-        });
+        let turn = Turn::start(mode, text, &before, now_ms(), this_week(), &fmt_date);
+        self.turn.update_value(|n| *n += 1);
+        let this = self.turn.get_value();
         self.busy.set(true);
         let coach = *self;
         let question = text.to_string();
@@ -162,6 +212,9 @@ impl Coach {
             }
             coach.pending.set(Some(String::new()));
             let streamed = stream(url, &code, &body, |delta| {
+                if coach.turn.get_value() != this {
+                    return;
+                }
                 coach.pending.update(|p| {
                     if let Some(p) = p {
                         p.push_str(delta);
@@ -169,6 +222,9 @@ impl Coach {
                 });
             })
             .await;
+            if coach.turn.get_value() != this {
+                return;
+            }
             let reply = coach.pending.get_untracked().unwrap_or_default();
             coach.pending.set(None);
             let failure = match streamed {
@@ -208,12 +264,29 @@ impl Coach {
         let Some(url) = endpoint("/agent") else {
             return false;
         };
+        let this = self.turn.get_value();
         let mut first = true;
+        // One retry a turn: a dropped connection or a busy model service is
+        // often over in a second.
+        let mut retry = true;
         loop {
             match next {
                 Next::Call(call) => {
                     self.progress.set(Some(call.label));
-                    let reply = post(&url, code, &call.body.to_string()).await;
+                    let body = call.body.to_string();
+                    let mut reply = self.post(&url, code, &body).await;
+                    if retry && matches!(reply, Err(Failure::Passing(_))) {
+                        retry = false;
+                        pause(PAUSE_MS).await;
+                        if self.turn.get_value() == this {
+                            reply = self.post(&url, code, &body).await;
+                        }
+                    }
+                    // Stopped, so nothing of this turn is saved.
+                    if self.turn.get_value() != this {
+                        return true;
+                    }
+                    let reply = reply.map_err(Failure::text);
                     if first && matches!(reply, Ok(None)) {
                         self.progress.set(None);
                         return false;
@@ -239,6 +312,28 @@ impl Coach {
         self.busy.set(false);
         true
     }
+}
+
+/// Why a call to `/agent` failed, for the athlete.
+enum Failure {
+    /// Likely to work a moment later.
+    Passing(String),
+    Lasting(String),
+}
+
+impl Failure {
+    fn text(self) -> String {
+        match self {
+            Failure::Passing(t) | Failure::Lasting(t) => t,
+        }
+    }
+}
+
+async fn pause(ms: i32) {
+    let done = js_sys::Promise::new(&mut |resolve, _| {
+        let _ = window().set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+    });
+    let _ = JsFuture::from(done).await;
 }
 
 /// Saves what a turn ended with, all at once: the notes it made, and the reply
@@ -270,32 +365,42 @@ fn save(d: &mut AppData, outcome: Outcome) {
     });
 }
 
-/// POSTs one step of a turn to `/agent`, giving up after 25 s: the answer,
-/// None when the Worker has no `/agent`, or an error for the athlete.
-async fn post(url: &str, code: &str, body: &str) -> Result<Option<serde_json::Value>, String> {
-    let controller = AbortController::new().map_err(|_| OFFLINE.to_string())?;
-    let signal = controller.signal();
-    let timer = set_timeout_with_handle(move || controller.abort(), CALL).ok();
-    let response = send("POST", url, code, Some(body), Some(&signal)).await;
-    // Read before the timer stops, so an answer that stalls times out too.
-    let text = match &response {
-        Ok(r) if r.ok() => response_text(r).await,
-        _ => None,
-    };
-    if let Some(t) = timer {
-        t.clear();
-    }
-    if signal.aborted() {
-        return Err(TOO_LONG.into());
-    }
-    let response = response.map_err(|_| OFFLINE.to_string())?;
-    match response.status() {
-        404 => Ok(None),
-        status if !response.ok() => Err(status_message(status)),
-        _ => text
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .map(Some)
-            .ok_or_else(|| UNREADABLE.to_string()),
+impl Coach {
+    /// POSTs one step of a turn to `/agent`, giving up after 25 s: the answer,
+    /// None when the Worker has no `/agent`, or why it failed.
+    async fn post(
+        &self,
+        url: &str,
+        code: &str,
+        body: &str,
+    ) -> Result<Option<serde_json::Value>, Failure> {
+        let offline = || Failure::Passing(OFFLINE.to_string());
+        let controller = AbortController::new().map_err(|_| offline())?;
+        let signal = controller.signal();
+        self.call.set_value(Some(controller.clone()));
+        let timer = set_timeout_with_handle(move || controller.abort(), CALL).ok();
+        let response = send("POST", url, code, Some(body), Some(&signal)).await;
+        // Read before the timer stops, so an answer that stalls times out too.
+        let text = match &response {
+            Ok(r) if r.ok() => response_text(r).await,
+            _ => None,
+        };
+        if let Some(t) = timer {
+            t.clear();
+        }
+        if signal.aborted() {
+            return Err(Failure::Lasting(TOO_LONG.into()));
+        }
+        let response = response.map_err(|_| offline())?;
+        match response.status() {
+            404 => Ok(None),
+            status @ 500.. => Err(Failure::Passing(status_message(status))),
+            status if !response.ok() => Err(Failure::Lasting(status_message(status))),
+            _ => text
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .map(Some)
+                .ok_or_else(|| Failure::Passing(UNREADABLE.to_string())),
+        }
     }
 }
 

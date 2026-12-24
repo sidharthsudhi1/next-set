@@ -4,7 +4,7 @@
 //! Body: bodyweight and tape measurements.
 
 use crate::body_map::body_map;
-use crate::coach::{Mode, configured, new_id};
+use crate::coach::{CHECKIN, Mode, configured, new_id};
 use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{Ticker, fmt_int, set_word};
 use crate::icons::{Icon, Svg};
@@ -281,7 +281,7 @@ fn headline(d: &AppData) -> Option<impl IntoView + use<>> {
                 view! {
                     <button
                         class="wide checkin"
-                        on:click=move |_| ask_coach(Mode::Checkin, "Give me my weekly check-in.")
+                        on:click=move |_| ask_coach(Mode::Checkin, CHECKIN)
                     >
                         <Svg icon=Icon::Message />
                         "Weekly check-in with the coach"

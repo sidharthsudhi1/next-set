@@ -1,7 +1,7 @@
 //! Coach screen: chat with the AI coach, plus one-tap workout review and
 //! weekly check-in. Replies are shown as plain text, never as HTML.
 
-use crate::coach::{Coach, Mode, configured};
+use crate::coach::{CHECKIN, Coach, Mode, REVIEW, configured};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
 use crate::workout_tab::week_counts;
@@ -10,6 +10,7 @@ use engine::catalog::{Muscle, exercise};
 use engine::change::{Change, Preview, proposed, visible};
 use engine::data::AppData;
 use engine::memory::{Decision, Speaker};
+use engine::notice::notices;
 use engine::program::Session;
 use engine::review::{Headline, diff, headline};
 use engine::volume::{fmt_sets, plan_frequency};
@@ -588,7 +589,7 @@ fn desk_rows(send: impl Fn(Mode, String) + Copy + Send + Sync + 'static) -> impl
                 Signal::derive(move || lines.with(|l| l.0.clone())),
                 Signal::derive(|| false),
                 Mode::Checkin,
-                "Give me my weekly check-in.",
+                CHECKIN,
             )}
             {row(
                 "Review my last workout",
@@ -597,7 +598,7 @@ fn desk_rows(send: impl Fn(Mode, String) + Copy + Send + Sync + 'static) -> impl
                 }),
                 Signal::derive(move || lines.with(|l| l.1.is_none())),
                 Mode::Review,
-                "Review my last workout.",
+                REVIEW,
             )}
             {row(
                 "Why these weights?",
@@ -609,6 +610,78 @@ fn desk_rows(send: impl Fn(Mode, String) + Copy + Send + Sync + 'static) -> impl
                 "Why these weights for my next session?",
             )}
         </ul>
+    }
+}
+
+/// What the training log shows is worth asking, each a question that sends at
+/// once like the rows below it.
+fn notice_rows(send: impl Fn(Mode, String) + Copy + Send + Sync + 'static) -> impl IntoView {
+    let state = expect_context::<RwSignal<AppData>>();
+    let coach = expect_context::<Coach>();
+    let list = Memo::new(move |_| state.with(|d| notices(d, now_ms(), this_week())));
+    move || {
+        let list = list.get();
+        (!list.is_empty()).then(|| {
+            let rows = list
+                .into_iter()
+                .map(|n| {
+                    let question = n.question;
+                    view! {
+                        <li>
+                            <button
+                                class="job"
+                                disabled=move || coach.busy.get()
+                                on:click=move |_| send(Mode::Chat, question.clone())
+                            >
+                                <span class="job-text">
+                                    <b>{n.title}</b>
+                                    <span class="muted">{n.detail}</span>
+                                </span>
+                                <Svg icon=Icon::ChevronRight />
+                            </button>
+                        </li>
+                    }
+                })
+                .collect_view();
+            view! {
+                <h3 class="desk-head">"From your log"</h3>
+                <ul class="jobs noticed">{rows}</ul>
+            }
+        })
+    }
+}
+
+/// What the coach remembered with the reply sent at `at_ms`, each note with
+/// a way to forget it.
+fn remembered(at_ms: i64) -> impl IntoView {
+    let state = expect_context::<RwSignal<AppData>>();
+    let notes = Memo::new(move |_| {
+        state.with(|d| {
+            d.coach
+                .notes_from(at_ms)
+                .map(|n| (n.id.clone(), n.text.clone()))
+                .collect::<Vec<_>>()
+        })
+    });
+    move || {
+        notes
+            .get()
+            .into_iter()
+            .map(|(id, text)| {
+                view! {
+                    <div class="remembered">
+                        <span>{format!("Remembered: {text}")}</span>
+                        <button
+                            class="small"
+                            aria-label=format!("Forget: {text}")
+                            on:click=move |_| state.update(|d| d.coach.forget_note(&id, now_ms()))
+                        >
+                            "Forget"
+                        </button>
+                    </div>
+                }
+            })
+            .collect_view()
     }
 }
 
@@ -899,6 +972,7 @@ pub fn CoachTab() -> impl IntoView {
                                 .into_any(),
                         );
                     }
+                    out.push(remembered(m.at_ms).into_any());
                 }
             }
             for (_, text) in errors.iter().filter(|(id, _)| *id == m.id) {
@@ -910,9 +984,40 @@ pub fn CoachTab() -> impl IntoView {
         }
         out
     };
+    // The last question, once the coach has stopped without an answer: after an
+    // error, Stop, or the app closing on it.
+    let unanswered = move || {
+        if coach.busy.get() {
+            return None;
+        }
+        let id = saved.with(|c| {
+            c.last()
+                .filter(|m| m.from == Speaker::Athlete)
+                .map(|m| m.id.clone())
+        })?;
+        let failed = coach.errors.with(|e| e.iter().any(|(m, _)| *m == id));
+        Some(view! {
+            <div class="unanswered">
+                {(!failed).then(|| view! { <span class="muted">"No answer yet."</span> })}
+                <button class="small" on:click=move |_| coach.retry(state)>
+                    "Try again"
+                </button>
+            </div>
+        })
+    };
     let streaming = move || {
         if let Some(label) = coach.progress.get() {
-            return Some(view! { <div class="bubble coach thinking">{label}</div> }.into_any());
+            return Some(
+                view! {
+                    <div class="working">
+                        <div class="bubble coach thinking">{label}</div>
+                        <button class="small" on:click=move |_| coach.stop()>
+                            "Stop"
+                        </button>
+                    </div>
+                }
+                .into_any(),
+            );
         }
         coach.pending.get().map(|t| {
             let shown = visible(&t);
@@ -984,6 +1089,7 @@ pub fn CoachTab() -> impl IntoView {
             <div class="chat" role="log" aria-live="polite" aria-busy=move || coach.busy.get().to_string()>
                 {chat}
                 {streaming}
+                {unanswered}
             </div>
             {ask_form()}
         }
@@ -992,6 +1098,7 @@ pub fn CoachTab() -> impl IntoView {
         view! {
             <div class="desk">
                 <DeskTag />
+                {notice_rows(send)}
                 <h3 class="desk-head">"Ask the coach"</h3>
                 {desk_rows(send)}
                 {ask_form()}
