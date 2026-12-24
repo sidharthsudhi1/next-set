@@ -184,8 +184,8 @@ test('any session can be started, and weights pre-fill from last time', async ({
   await page.getByRole('button', { name: 'Done' }).click();
   await startSession(page, 'Upper A');
   const card = page.locator('main section.ex-card').first();
-  // Two ramp sets first, with nothing last time to line up with.
-  await expect(card.locator('.prev')).toHaveText(['–', '–', '80 × 8', '80 × 7', '–']);
+  // Three ramp sets first, with nothing last time to line up with.
+  await expect(card.locator('.prev')).toHaveText(['–', '–', '–', '80 × 8', '80 × 7', '–']);
   const kg = workingRows(page).getByLabel('Weight in kg');
   await expect(kg.nth(0)).toHaveValue('80');
   await expect(kg.nth(2)).toHaveValue('80');
@@ -216,8 +216,8 @@ test('finishing shows a summary, and a heavier lift counts as a record', async (
   await expect(summary).toHaveCount(0);
 
   await startSession(page, 'Upper A');
-  // Set 1, after the bar's warm-up, which it leaves skipped.
-  await logSet(page, 1, { kg: 65, reps: 8, rir: 2 });
+  // Set 1, after two warm-ups, which it leaves skipped.
+  await logSet(page, 2, { kg: 65, reps: 8, rir: 2 });
   await page.getByRole('button', { name: 'Finish workout' }).click();
   // A record takes the Tag: the set that beat it.
   await expect(summary.locator('.tag-num')).toHaveText('65 kg × 8');

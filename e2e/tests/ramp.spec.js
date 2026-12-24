@@ -41,13 +41,13 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('the first barbell lift starts with ramp sets, and the Tag walks through them', async ({ page }) => {
-  // 25 + 25 + 10 a side: 70 kg is 50%, 120 kg 86%.
+  // 20 + 20 + 20 a side: 60 kg is 43%, 100 kg 71%.
   const rest = await lastSession(page, 140);
   await startSession(page, 'Upper A');
   await expect(tag(page).locator('h2')).toHaveText('Bench Press');
   await expect(labels(page)).toHaveText(['W', 'W', 'W', '1', '2', '3']);
-  for (const [i, kg] of ['20', '70', '120', '140', '140', '140'].entries()) await expect(weights(page).nth(i)).toHaveValue(kg);
-  for (const [i, n] of ['8', '5', '2'].entries()) await expect(reps(page).nth(i)).toHaveValue(n);
+  for (const [i, kg] of ['20', '60', '100', '140', '140', '140'].entries()) await expect(weights(page).nth(i)).toHaveValue(kg);
+  for (const [i, n] of ['8', '5', '3'].entries()) await expect(reps(page).nth(i)).toHaveValue(n);
   await expect(tag(page).locator('.tag-sub')).toHaveText('Warm-up 1 of 3');
   await expect(tag(page).locator('.tag-num')).toHaveText('20 kg × 8');
   await expect(tag(page).locator('.tag-why')).toHaveText('Warming up for 140 kg × 9.');
@@ -57,17 +57,17 @@ test('the first barbell lift starts with ramp sets, and the Tag walks through th
   await logSet(page, 0, {});
   await expect(tag(page).locator('h2')).toHaveText('Rest');
   await expect(tag(page).locator('.tag-num')).toHaveText(clock(60));
-  await expect(tag(page).locator('.tag-sub')).toHaveText('Next: Bench Press, warm-up 2 of 3 · 70 kg × 5');
+  await expect(tag(page).locator('.tag-sub')).toHaveText('Next: Bench Press, warm-up 2 of 3 · 60 kg × 5');
   await skipRest(page);
-  await expect(plates(page)).toHaveText(['Each side: 25']);
+  await expect(plates(page)).toHaveText(['Each side: 20']);
   await logSet(page, 1, {});
   await skipRest(page);
-  await expect(plates(page)).toHaveText(['Each side: 25 + 25']);
+  await expect(plates(page)).toHaveText(['Each side: 20 + 20']);
   await logSet(page, 2, {});
   await skipRest(page);
   await expect(tag(page).locator('.tag-sub')).toHaveText('Set 1 of 3');
   await expect(tag(page).locator('.tag-why')).toHaveText('One more rep than last time.');
-  await expect(plates(page)).toHaveText(['Each side: 25 + 25 + 10']);
+  await expect(plates(page)).toHaveText(['Each side: 20 + 20 + 20']);
 
   // The plate line sits under the set it's for.
   const [row, line, after] = await card(page).evaluate((el) =>
@@ -81,7 +81,7 @@ test('the first barbell lift starts with ramp sets, and the Tag walks through th
   await expect(tag(page).locator('.tag-num')).toHaveText(clock(rest));
   const sets = (await stored(page)).active.exercises[0].sets;
   expect(sets.map((s) => [s.weight_kg, s.kind ?? 'normal'])).toEqual([
-    [20, 'warmup'], [70, 'warmup'], [120, 'warmup'], [140, 'normal'], [140, 'normal'], [140, 'normal'],
+    [20, 'warmup'], [60, 'warmup'], [100, 'warmup'], [140, 'normal'], [140, 'normal'], [140, 'normal'],
   ]);
 });
 
@@ -94,6 +94,27 @@ test('ticking a working set first drops the warm-ups left, which were skipped', 
   expect((await stored(page)).active.exercises[0].sets.every((s) => !s.kind)).toBe(true);
 });
 
+test('the plates of the ramp stay on for the working sets', async ({ page }) => {
+  // 15 + 15 + 10 a side, which ramps better than 25 + 15.
+  await lastSession(page, 100);
+  await startSession(page, 'Upper A');
+  for (const [i, line] of ['Empty bar', 'Each side: 15', 'Each side: 15 + 15', 'Each side: 15 + 15 + 10'].entries()) {
+    await expect(plates(page)).toHaveText([line]);
+    await logSet(page, i, {});
+    await skipRest(page);
+  }
+  await expect(plates(page)).toHaveText(['Each side: 15 + 15 + 10']);
+});
+
+test('with the warm-ups skipped, the plates go on heaviest first', async ({ page }) => {
+  await lastSession(page, 100);
+  await startSession(page, 'Upper A');
+  await logSet(page, 3, {});
+  await skipRest(page);
+  await expect(labels(page)).toHaveText(['1', '2', '3']);
+  await expect(plates(page)).toHaveText(['Each side: 25 + 15']);
+});
+
 test('Previous lines up warm-ups with warm-ups and sets with sets', async ({ page }) => {
   await lastSession(page, 140);
   await startSession(page, 'Upper A');
@@ -101,9 +122,9 @@ test('Previous lines up warm-ups with warm-ups and sets with sets', async ({ pag
 });
 
 test('Previous shows last time\'s warm-ups against this time\'s', async ({ page }) => {
-  await lastSession(page, 140, [[20, 8], [70, 5], [120, 2]]);
+  await lastSession(page, 140, [[20, 8], [60, 5], [100, 3]]);
   await startSession(page, 'Upper A');
-  await expect(prev(page)).toHaveText(['20 × 8', '70 × 5', '120 × 2', '140 × 8', '140 × 8', '140 × 8']);
+  await expect(prev(page)).toHaveText(['20 × 8', '60 × 5', '100 × 3', '140 × 8', '140 × 8', '140 × 8']);
 });
 
 test('no ramp or plates on a cable lift, and none on a first time', async ({ page }) => {
@@ -132,7 +153,7 @@ test('at 320 px the ramp and its plate line fit without sideways scrolling', asy
   await logSet(page, 1, {});
   await logSet(page, 2, {});
   await skipRest(page);
-  await expect(plates(page)).toHaveText(['Each side: 25 + 25 + 25']);
+  await expect(plates(page)).toHaveText(['Each side: 25 + 25 + 25 + 5']);
   const [box, line] = await card(page).evaluate((el) => [el, el.querySelector('.plates')].map((e) => e.getBoundingClientRect().toJSON()));
   expect(line.right).toBeLessThanOrEqual(box.right);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

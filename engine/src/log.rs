@@ -829,11 +829,15 @@ mod tests {
         assert!(warm_ups(&w.exercises[0]).is_empty());
         let bench = kinds(&w.exercises[1]);
         assert_eq!(
-            bench[..2],
-            [(20.0, 8, SetKind::Warmup), (70.0, 3, SetKind::Warmup)]
+            bench[..3],
+            [
+                (20.0, 8, SetKind::Warmup),
+                (50.0, 5, SetKind::Warmup),
+                (80.0, 2, SetKind::Warmup)
+            ]
         );
-        assert_eq!(bench.len(), 5);
-        assert!(bench[2..].iter().all(|s| s.0 == 100.0 && s.2.is_normal()));
+        assert_eq!(bench.len(), 6);
+        assert!(bench[3..].iter().all(|s| s.0 == 100.0 && s.2.is_normal()));
         assert!(w.exercises[1].sets.iter().all(|s| !s.done));
         assert!(warm_ups(&w.exercises[2]).is_empty());
 
@@ -891,9 +895,9 @@ mod tests {
         // The bar, done: nothing skipped yet.
         e.sets[0].done = true;
         e.skip_warm_ups();
-        assert_eq!(e.sets.len(), 5);
-        // Set 1 before 70 kg × 3: that warm-up was skipped.
-        e.sets[2].done = true;
+        assert_eq!(e.sets.len(), 6);
+        // Set 1 before 50 kg × 5 and 80 kg × 2: those warm-ups were skipped.
+        e.sets[3].done = true;
         e.skip_warm_ups();
         assert_eq!(
             kinds(e),
@@ -918,8 +922,8 @@ mod tests {
         assert!(warm_ups(&w.exercises[1]).is_empty());
         // Back to the bar: the first barbell lift again, so the ramp too.
         w.swap(1, "bench-press", &history, &a);
-        assert_eq!(warm_ups(&w.exercises[1]), [(20.0, 8), (70.0, 3)]);
-        assert_eq!(w.exercises[1].sets.len(), 5);
+        assert_eq!(warm_ups(&w.exercises[1]), [(20.0, 8), (50.0, 5), (80.0, 2)]);
+        assert_eq!(w.exercises[1].sets.len(), 6);
         // A barbell curl first: the bench already has the ramp, so one is enough.
         w.swap(0, "barbell-curl", &history, &a);
         assert!(warm_ups(&w.exercises[0]).is_empty());
