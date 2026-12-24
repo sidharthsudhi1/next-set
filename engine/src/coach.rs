@@ -34,9 +34,9 @@ pub const RULES: &str = "\
 - Progression: one more rep each session inside the rep range; once every set reaches the top \
 with reps in reserve, add the smallest load step (2.5 kg, or the next dumbbell), or two steps, at most \
 10% heavier, when every set was logged at the most reps in reserve planned; below a weight lifted in \
-the last 16 weeks, about 5% heavier each session back up to it; about 10% lighter after missing the \
+the last 16 weeks (breaks past 4 weeks not counted), about 5% heavier each session back up to it; about 10% lighter after missing the \
 bottom of the range twice in a row (ACSM 2009, Graham and Cleather 2021). Only the first, freshest \
-set's reps in reserve can hold the weight back, since lifters guess about one rep fewer than they \
+set's reps in reserve can hold the weight back, and only once, since lifters guess about one rep fewer than they \
 have (Halperin et al. 2022).
 - Back after 2+ weeks off a lift: the same weight; past 4 weeks, 1.5% lighter a week past the third (2.25% \
 from 65), at most 35% (Bosquet et al. 2013). After a break or on a climb, set 1 is open, to about 2 reps left; \

@@ -9,6 +9,8 @@
 //! The first time on an exercise, a guess from a similar lift or from the
 //! strength standards for the athlete's build.
 
+use std::cmp::Reverse;
+
 use crate::catalog::{Exercise, Load, exercise};
 use crate::log::{SetLog, WorkoutLog, e1rm, fmt_kg};
 use crate::plates::BAR_KG;
@@ -26,13 +28,14 @@ pub enum Step {
     /// Inside the range: same weight, one more rep.
     AddReps,
     /// Reached the top of the range, but the first set was closer to failure
-    /// than planned.
+    /// than planned. Once only: the next time, the weight goes up.
     Hold,
     /// Missed the bottom of the range once: same weight again.
     Repeat,
     /// Missed the bottom of the range twice in a row at the same weight.
     Reduce,
-    /// Below a weight lifted in the last 16 weeks: about 5% heavier, up to it.
+    /// Below a weight lifted in the last 16 weeks, breaks of over 4 weeks not
+    /// counted: about 5% heavier, up to it.
     Climb,
     /// Every set reached the top of the range with the most reps in reserve
     /// planned: two load steps, when that is at most 10% heavier.
@@ -221,6 +224,10 @@ const CLIMB_WEEKS: i64 = 16;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
+/// Time away past which strength is likely lost: the weight comes down, and
+/// the time doesn't count toward `CLIMB_WEEKS`.
+const BREAK_MS: i64 = 28 * DAY_MS;
+
 /// When `exercise_id` was last trained, deload weeks included.
 fn last_trained_ms(history: &[WorkoutLog], exercise_id: &str) -> Option<i64> {
     history
@@ -235,10 +242,10 @@ fn last_trained_ms(history: &[WorkoutLog], exercise_id: &str) -> Option<i64> {
 }
 
 /// The heaviest weight lifted for at least `rep_min` reps on every set at it,
-/// in the 16 weeks up to the latest session of the exercise. Deloads are left
-/// out, as in `recent_sets`.
+/// in the 16 weeks up to the latest session of the exercise, breaks of over
+/// 4 weeks not counted. Deloads are left out, as in `recent_sets`.
 fn recent_best(history: &[WorkoutLog], planned: &PlannedExercise) -> f32 {
-    let sessions: Vec<(i64, Vec<SetLog>)> = history
+    let mut sessions: Vec<(i64, Vec<SetLog>)> = history
         .iter()
         .filter(|w| !w.deload)
         .filter_map(|w| {
@@ -250,13 +257,17 @@ fn recent_best(history: &[WorkoutLog], planned: &PlannedExercise) -> f32 {
             (!sets.is_empty()).then_some((w.started_ms, sets))
         })
         .collect();
-    let Some(latest) = sessions.iter().map(|(ms, _)| *ms).max() else {
-        return 0.0;
-    };
-    let window = CLIMB_WEEKS * 7 * 24 * 60 * 60 * 1000;
+    sessions.sort_by_key(|(ms, _)| Reverse(*ms));
+    // Weeks of training between each session and the latest.
+    let mut later = None;
+    let mut trained_ms = 0;
     sessions
         .iter()
-        .filter(|(ms, _)| latest - ms <= window)
+        .take_while(|(ms, _)| {
+            let gap = later.replace(*ms).map_or(0, |l: i64| l - ms);
+            trained_ms += if gap > BREAK_MS { 0 } else { gap };
+            trained_ms <= CLIMB_WEEKS * 7 * DAY_MS
+        })
         .filter_map(|(_, sets)| {
             let (kg, top) = top_sets(sets);
             top.iter().all(|s| s.reps >= planned.rep_min).then_some(kg)
@@ -309,7 +320,7 @@ pub fn next_target(
         // Back after a break: the last weight again, and after 4 weeks lighter
         // by the strength likely lost, about 1.5% a week past the third
         // (2.25% from 65), at most 35%.
-        let cut = if off_ms > 28 * DAY_MS {
+        let cut = if off_ms > BREAK_MS {
             let rate = if athlete.age.is_some_and(|a| a >= 65) {
                 0.0225
             } else {
@@ -343,12 +354,18 @@ pub fn next_target(
     let easy = last
         .iter()
         .all(|s| s.rir.is_some_and(|r| r >= planned.rir_max));
+    // Every set at the top at this weight the time before too: it held then,
+    // and once is enough when the logged reps in reserve run low.
+    let held = recent.get(1).is_some_and(|before| {
+        let (before_kg, before) = top_sets(before);
+        before_kg == weight && before.iter().all(|s| s.reps >= planned.rep_max)
+    });
     let short = |sets: &[&SetLog]| sets[0].reps < planned.rep_min;
     let best = recent_best(history, planned);
 
     let (weight_kg, reps, step) = if topped && easy && 2.0 * inc <= weight * 0.1 {
         (weight + 2.0 * inc, planned.rep_min, Step::Jump)
-    } else if topped && spare {
+    } else if topped && (spare || held) {
         (weight + inc, planned.rep_min, Step::AddWeight)
     } else if topped {
         (weight, planned.rep_max, Step::Hold)
@@ -365,7 +382,7 @@ pub fn next_target(
             (weight, planned.rep_min, Step::Repeat)
         }
     } else if weight < best && spare && last.iter().all(|s| s.reps >= planned.rep_min) {
-        // Back toward a weight lifted recently: about 5% a session, never
+        // Back toward a weight lifted before: about 5% a session, never
         // past it, rather than a rep at a time.
         let up = ((weight * 1.05) / inc).round() * inc;
         (
@@ -388,7 +405,7 @@ pub fn next_target(
     }
 }
 
-const CLIMB_WHY: &str = "Back up toward a weight you lifted recently, faster than a rep at a time.";
+const CLIMB_WHY: &str = "Back up toward a weight you lifted before, faster than a rep at a time.";
 
 /// The rest of today's sets when an open set 1 shows `target` is off: 3 or
 /// more reps short, about 5% lighter; 4 or more past it, about 5% heavier.
@@ -706,6 +723,20 @@ mod tests {
                 step: Step::Hold
             }
         );
+    }
+
+    #[test]
+    fn the_weight_holds_only_once() {
+        let hard = session("bench-press", &[(60.0, 10, Some(0)); 2]);
+        assert_eq!(target(std::slice::from_ref(&hard)).step, Step::Hold);
+        // Every set at the top twice in a row: up, however hard it felt.
+        let t = target(&[hard.clone(), hard.clone()]);
+        assert_eq!((t.weight_kg, t.reps, t.step), (62.5, 6, Step::AddWeight));
+        // Not when the time before was lighter, or short of the top.
+        for before in [(57.5, 10), (60.0, 9)] {
+            let before = session("bench-press", &[(before.0, before.1, Some(0)); 2]);
+            assert_eq!(target(&[before, hard.clone()]).step, Step::Hold);
+        }
     }
 
     #[test]
@@ -1085,7 +1116,7 @@ mod tests {
         );
         assert_eq!(
             t.describe(&planned("bench-press")),
-            "Target: 75 kg × 7. Back up toward a weight you lifted recently, faster than a rep at a time."
+            "Target: 75 kg × 7. Back up toward a weight you lifted before, faster than a rep at a time."
         );
         // Never past the best: 75 kg × 1.05 rounds to 80, the best itself.
         let closer = at(2, session("bench-press", &[(75.0, 7, Some(2)); 3]));
@@ -1110,10 +1141,27 @@ mod tests {
 
     #[test]
     fn a_best_older_than_16_weeks_is_not_climbed_to() {
-        let h = [
-            at(0, session("bench-press", &[(80.0, 8, Some(2)); 3])),
-            at(17, session("bench-press", &[(72.5, 7, Some(2)); 3])),
-        ];
+        // 4 weeks apart is training, not a break.
+        let mut h = vec![at(0, session("bench-press", &[(80.0, 8, Some(2)); 3]))];
+        for weeks in [4, 8, 12, 16] {
+            h.push(at(weeks, session("bench-press", &[(72.5, 7, Some(2)); 3])));
+        }
+        assert_eq!(target(&h).step, Step::Climb);
+        h.push(at(17, session("bench-press", &[(72.5, 7, Some(2)); 3])));
+        assert_eq!(target(&h).step, Step::AddReps);
+    }
+
+    #[test]
+    fn a_break_of_over_4_weeks_does_not_use_up_the_16_weeks() {
+        let best = at(0, session("bench-press", &[(80.0, 8, Some(2)); 3]));
+        let mut h = vec![best];
+        // 30 weeks off, then lighter for 15 weeks: still climbing back.
+        for weeks in 30..=46 {
+            h.push(at(weeks, session("bench-press", &[(60.0, 7, Some(2)); 3])));
+        }
+        assert_eq!(target(&h).step, Step::Climb);
+        // Past 16 weeks of training since, it's a new start.
+        h.push(at(47, session("bench-press", &[(60.0, 7, Some(2)); 3])));
         assert_eq!(target(&h).step, Step::AddReps);
     }
 
