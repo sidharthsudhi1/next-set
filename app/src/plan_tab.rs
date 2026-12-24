@@ -1,6 +1,7 @@
 //! Program screen: the training block, the settings form, the generated week
 //! (with swaps that last), and the rules behind it.
 
+use crate::body_map::share_map;
 use crate::exercise_sheet::ExerciseSheet;
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
@@ -10,7 +11,7 @@ use engine::block::{BLOCK_WEEKS, DELOAD_ADVICE};
 use engine::catalog::{CATALOG, Equipment, Joint, Muscle, alternatives, exercise, strains};
 use engine::data::AppData;
 use engine::program::{FOCUS_EXTRA, Goal, Plan, Settings, Split, fmt_rest, generate};
-use engine::volume::{fmt_sets, plan_frequency, plan_volume, sets};
+use engine::volume::{fmt_sets, plan_frequency, plan_volume, session_volume, sets};
 use leptos::prelude::*;
 
 /// "Build muscle · 4 days · 60 min · 10 sets per muscle", plus focus muscles
@@ -182,7 +183,7 @@ pub fn PlanTab() -> impl IntoView {
                 </select>
             </label>
             <p class="muted split-about">{move || form.with(|f| f.split.about())}</p>
-            <label>
+            <label class="half">
                 "Days per week"
                 <select
                     prop:value=move || form.with(|f| f.days.to_string())
@@ -207,7 +208,7 @@ pub fn PlanTab() -> impl IntoView {
                         .collect_view()}
                 </select>
             </label>
-            <label>
+            <label class="half">
                 "Session length"
                 <select on:change:target=move |ev| {
                     if let Ok(minutes) = ev.target().value().parse() {
@@ -571,7 +572,7 @@ fn PlanView(
                 .map(|pe| {
                     let ex = exercise(&pe.exercise_id);
                     let ex_name = name(&pe.exercise_id);
-                    let muscle = ex.map(|e| view! { <span class="chip muscle">{e.primary.name()}</span> });
+                    let muscle = ex.map(|e| view! { <span class="ex-muscle">{e.primary.name()}</span> });
                     let dose = format!(
                         "{} × {}–{} · RIR {}–{} · rest {}",
                         pe.sets,
@@ -612,15 +613,20 @@ fn PlanView(
                 .collect_view();
             let sets: u32 = s.exercises.iter().map(|pe| u32::from(pe.sets)).sum();
             view! {
-                <section class="card">
+                <section class="card session">
                     <div class="sess-head">
-                        <h3>{s.name.clone()}</h3>
-                        <span class="chip">
-                            <Svg icon=Icon::Clock />
-                            {format!("about {}", fmt_length(s))}
-                        </span>
+                        <div class="sess-title">
+                            <h3>{s.name.clone()}</h3>
+                            <span class="chip">
+                                <Svg icon=Icon::Clock />
+                                {format!("about {}", fmt_length(s))}
+                            </span>
+                            <p class="muted sess-meta">
+                                {format!("{} exercises · {sets} sets", s.exercises.len())}
+                            </p>
+                        </div>
+                        {share_map(&session_volume(s))}
                     </div>
-                    <p class="muted sess-meta">{format!("{} exercises · {sets} sets", s.exercises.len())}</p>
                     <ul class="ex">{rows}</ul>
                 </section>
             }

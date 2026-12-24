@@ -3,6 +3,7 @@
 //! edit or delete. Lifts: a page per exercise with its trend and best weights.
 //! Body: bodyweight and tape measurements.
 
+use crate::body_map::body_map;
 use crate::coach::{Mode, configured, new_id};
 use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{Ticker, fmt_int, set_word};
@@ -64,42 +65,75 @@ fn e1rm_text(h: &HistoryEntry) -> String {
     }
 }
 
-/// A line chart of `values`, oldest first, or nothing with fewer than two.
-fn line_chart(values: &[f32], summary: String) -> Option<impl IntoView + use<>> {
+/// `values` spread over a `size` box, oldest left, highest on top. Nothing
+/// with fewer than two; level values run along the middle.
+fn points(values: &[f32], (w, h): (f32, f32), pad: f32) -> Option<Vec<(f32, f32)>> {
     if values.len() < 2 {
         return None;
     }
     let (lo, hi) = values
         .iter()
         .fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-    let (w, h, pad) = (300.0, 72.0, 8.0);
     let last = values.len() - 1;
-    let xy: Vec<(f32, f32)> = values
-        .iter()
-        .enumerate()
-        .map(|(i, v)| {
-            let x = pad + i as f32 / last as f32 * (w - 2.0 * pad);
-            let y = if hi > lo {
-                h - pad - (v - lo) / (hi - lo) * (h - 2.0 * pad)
-            } else {
-                h / 2.0
-            };
-            (x, y)
-        })
-        .collect();
-    let line = xy
-        .iter()
+    Some(
+        values
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let x = pad + i as f32 / last as f32 * (w - 2.0 * pad);
+                let y = if hi > lo {
+                    h - pad - (v - lo) / (hi - lo) * (h - 2.0 * pad)
+                } else {
+                    h / 2.0
+                };
+                (x, y)
+            })
+            .collect(),
+    )
+}
+
+fn join(xy: &[(f32, f32)]) -> String {
+    xy.iter()
         .map(|(x, y)| format!("{x:.1},{y:.1}"))
         .collect::<Vec<_>>()
-        .join(" ");
+        .join(" ")
+}
+
+/// A line chart of `values`, oldest first, or nothing with fewer than two.
+/// The highest and lowest values label its two rules.
+fn line_chart(values: &[f32], summary: String) -> Option<impl IntoView + use<>> {
+    let (w, h, pad) = (320.0, 132.0, 14.0);
+    let xy = points(values, (w, h), pad)?;
+    let (lo, hi) = values
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+    let line = join(&xy);
     let area = format!("{pad:.1},{h:.1} {line} {:.1},{h:.1}", w - pad);
-    let (end_x, end_y) = xy[last];
+    let last = xy.len() - 1;
+    // A dot for every workout would smear into the line past a couple of dozen.
+    let dots = xy
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i == last || xy.len() <= 24)
+        .map(|(i, (x, y))| {
+            view! {
+                <circle class:last={i == last} cx=format!("{x:.1}") cy=format!("{y:.1}") r={if i == last { "5" } else { "2.5" }} />
+            }
+        })
+        .collect_view();
     Some(view! {
-        <svg class="trend" viewBox="0 0 300 72" role="img" aria-label=summary.clone()>
-            <polygon class="area" points=area />
-            <polyline points=line />
-            <circle cx=format!("{end_x:.1}") cy=format!("{end_y:.1}") r="4" />
-        </svg>
+        <div class="chart">
+            {(hi > lo).then(|| view! {
+                <span class="hi" aria-hidden="true">{fmt_kg(hi.round())}</span>
+                <span class="lo" aria-hidden="true">{fmt_kg(lo.round())}</span>
+            })}
+            <svg class="trend" viewBox="0 0 320 132" role="img" aria-label=summary.clone()>
+                <path class="rules" d="M0 14H320M0 118H320" />
+                <polygon class="area" points=area />
+                <polyline points=line pathLength="1" />
+                {dots}
+            </svg>
+        </div>
         <p class="muted trend-caption">{summary}</p>
     })
 }
@@ -159,8 +193,8 @@ fn Overview(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> impl I
     let state = expect_context::<RwSignal<AppData>>();
     view! {
         {move || state.with(headline)}
-        <Calendar />
         <MuscleVolume />
+        <Calendar />
         <Workouts editing edit_open />
     }
 }
@@ -220,13 +254,10 @@ fn headline(d: &AppData) -> Option<impl IntoView + use<>> {
     let goal = (planned > 0).then(|| {
         view! { <span class="goal" style:bottom=format!("{:.0}%", planned as f32 / top * 100.0)></span> }
     });
-    let stat = |icon: Icon, label: &'static str, value: i64, unit: Option<String>| {
+    let stat = |label: &'static str, value: i64, unit: Option<String>| {
         view! {
             <div class="stat">
-                <span class="k">
-                    <Svg icon />
-                    {label}
-                </span>
+                <span class="k">{label}</span>
                 <span class="v">
                     <Ticker value />
                     {unit.map(|u| view! { <small>{u}</small> })}
@@ -237,14 +268,13 @@ fn headline(d: &AppData) -> Option<impl IntoView + use<>> {
     Some(view! {
         <section class="stats" aria-label="Summary">
             {stat(
-                Icon::Calendar,
                 "This week",
                 this_count as i64,
                 (planned > 0).then(|| format!(" / {planned}")),
             )}
-            {stat(Icon::Check, "Week streak", i64::from(streak), None)}
-            {stat(Icon::Dumbbell, "Workouts", d.logs.len() as i64, None)}
-            {stat(Icon::Layers, "Kg, last 7 days", kg_week.round() as i64, None)}
+            {stat("Week streak", i64::from(streak), None)}
+            {stat("Workouts", d.logs.len() as i64, None)}
+            {stat("Kg, last 7 days", kg_week.round() as i64, None)}
         </section>
         {configured()
             .then(|| {
@@ -447,14 +477,23 @@ fn MuscleVolume() -> impl IntoView {
                     }
                 })
                 .collect_view();
+            let map = body_map(|m| {
+                let done = (sets(&volume, m) / n as f32 * 10.0).round() / 10.0;
+                done / d.settings.target(m)
+            });
             view! {
                 <p class="muted">{intro}</p>
+                {map}
+                <p class="map-key" aria-hidden="true">
+                    <span class="some">"On the way"</span>
+                    <span class="met">"Target met"</span>
+                </p>
                 <ul class="bars">{bars}</ul>
             }
         })
     };
     view! {
-        <section class="card">
+        <section class="card volume">
             <h2>"Muscle volume"</h2>
             <div class="seg" role="group" aria-label="Period">
                 {choices}
@@ -683,6 +722,25 @@ fn Lifts(lift: RwSignal<Option<String>>) -> impl IntoView {
     }
 }
 
+/// The last ten estimated maxes as a small line, or nothing with fewer than
+/// two. The text beside it has the latest number.
+fn sparkline(entries: &[HistoryEntry]) -> Option<impl IntoView + use<>> {
+    let maxes: Vec<f32> = entries
+        .iter()
+        .map(|h| h.e1rm)
+        .filter(|v| *v > 0.0)
+        .collect();
+    let shown = &maxes[maxes.len().saturating_sub(10)..];
+    let xy = points(shown, (72.0, 28.0), 4.0)?;
+    let (end_x, end_y) = *xy.last()?;
+    Some(view! {
+        <svg class="spark" viewBox="0 0 72 28" aria-hidden="true" focusable="false">
+            <polyline points=join(&xy) />
+            <circle cx=format!("{end_x:.1}") cy=format!("{end_y:.1}") r="3" />
+        </svg>
+    })
+}
+
 fn lift_list(d: &AppData, lift: RwSignal<Option<String>>) -> impl IntoView + use<> {
     let ids = logged_exercise_ids(&d.logs);
     let empty = ids
@@ -697,6 +755,7 @@ fn lift_list(d: &AppData, lift: RwSignal<Option<String>>) -> impl IntoView + use
                 1 => "1 workout".to_string(),
                 n => format!("{n} workouts"),
             };
+            let trend = sparkline(&entries);
             view! {
                 <li>
                     <button
@@ -706,8 +765,12 @@ fn lift_list(d: &AppData, lift: RwSignal<Option<String>>) -> impl IntoView + use
                             scroll_to_top();
                         }
                     >
-                        <span class="lift-name">{name(&id)}</span>
-                        <span class="muted">{if latest.is_empty() { count } else { format!("{latest} · {count}") }}</span>
+                        <span class="lift-text">
+                            <span class="lift-name">{name(&id)}</span>
+                            <span class="muted">{if latest.is_empty() { count } else { format!("{latest} · {count}") }}</span>
+                        </span>
+                        {trend}
+                        <Svg icon=Icon::ChevronRight />
                     </button>
                 </li>
             }

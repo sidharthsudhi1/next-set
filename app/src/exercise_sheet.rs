@@ -2,6 +2,7 @@
 //! how to do it, with its demo; the dose and next target when it was opened
 //! from a session; and what was done last time.
 
+use crate::body_map::body_map;
 use crate::fx::set_word;
 use crate::progress_tab::LiftLink;
 use crate::sheet::Sheet;
@@ -129,6 +130,16 @@ fn Contents() -> impl IntoView {
                 .collect::<Vec<_>>()
                 .join(", ");
             view! {
+                <div class="ex-works">
+                {body_map(|m| {
+                    if m == ex.primary {
+                        0.99
+                    } else if ex.secondary.contains(&m) {
+                        0.35
+                    } else {
+                        0.0
+                    }
+                })}
                 <dl class="how-facts">
                     <dt>"Works"</dt>
                     <dd>{works}</dd>
@@ -137,6 +148,7 @@ fn Contents() -> impl IntoView {
                         <dd>{loads}</dd>
                     })}
                 </dl>
+                </div>
             }
         });
         let plan = planned.map(|pe| state.with_untracked(|d| plan_part(&pe, d)));

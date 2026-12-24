@@ -19,7 +19,7 @@
     roll(el) {
       if (still()) return;
       anime.animate(el, {
-        translateY: ['55%', '0%'],
+        translateY: ['28%', '0%'],
         ease: anime.spring({ bounce: 0.2, duration: 320 }),
       });
     },

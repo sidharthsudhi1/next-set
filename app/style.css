@@ -8,15 +8,55 @@
   src: url("fonts/barlow-condensed-800-latin.woff2") format("woff2");
 }
 
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/barlow-condensed-600-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/barlow-400-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/barlow-500-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/barlow-600-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/barlow-700-latin.woff2") format("woff2");
+}
+
 :root {
   color-scheme: dark;
   --bg: #0a0a0a;
-  --card: #161616;
-  --chip: #222222;
-  --line: #2a2a2a;
-  --track: #2a2a2a;
+  --card: #141618;
+  --chip: #212529;
+  --line: #2a2e33;
+  --track: #2a2e33;
   --text: #fafafa;
-  --muted: #9c9c9c;
+  --muted: #9ba1a9;
   /* Hevy blue. --accent for bars, rings and outlines; --accent-fill behind
      white text (4.9:1); --accent-ink for blue text on dark surfaces. */
   --accent: #1d83ea;
@@ -38,6 +78,12 @@
   --tag: #f4f4f0;
   --tag-ink: #0a0a0a;
   --tag-muted: #52524e;
+  --tag-line: #d6d6d0;
+  /* The muscle map: the outline, and a muscle with no work. */
+  --map-body: #23272c;
+  --map-off: #343a41;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-num: "Barlow Condensed", system-ui, sans-serif;
 }
 
@@ -64,7 +110,7 @@ body {
   color: var(--text);
   caret-color: var(--accent);
   scrollbar-color: var(--line) var(--bg);
-  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 16px/1.45 var(--font);
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
@@ -87,8 +133,8 @@ main {
 
 .wordmark {
   margin: 0;
-  font: 800 22px/1 var(--font-num);
-  letter-spacing: 0.04em;
+  font: 800 24px/1 var(--font-num);
+  letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
@@ -118,17 +164,24 @@ main {
 }
 
 h2 {
-  font-size: 18px;
   margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
 h3 {
-  font-size: 16px;
   margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 a {
   color: var(--accent-ink);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
 }
 
 .ico {
@@ -216,6 +269,7 @@ a {
 button,
 label.button {
   font: inherit;
+  font-weight: 500;
   min-height: 44px;
   padding: 8px 16px;
   border-radius: 12px;
@@ -265,12 +319,21 @@ button.primary {
   background: var(--accent-fill);
   border-color: var(--accent-fill);
   color: var(--accent-text);
-  font-weight: 700;
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  button.primary:hover:not(:disabled) {
+    background: #1a78dc;
+    border-color: #1a78dc;
+  }
 }
 
 button.wide {
   width: 100%;
+  min-height: 52px;
   margin-top: 12px;
+  font-size: 17px;
 }
 
 button.danger {
@@ -330,8 +393,12 @@ input {
 select {
   display: block;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   margin-top: 4px;
+  padding: 8px 40px 8px 12px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239ba1a9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 20px;
 }
 
 input[type="range"] {
@@ -465,8 +532,7 @@ label.check input {
 }
 
 h2.list-head {
-  margin: 24px 0 4px;
-  font-size: 17px;
+  margin: 32px 0 4px;
 }
 
 /* Plan */
@@ -489,21 +555,56 @@ h2.list-head {
   margin: 4px 0 0;
 }
 
+/* The two short choices share a row. */
+#setup-form:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+
+#setup-form > * {
+  grid-column: 1 / -1;
+}
+
+#setup-form > .half {
+  grid-column: auto;
+}
+
 .sess-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .sess-head h3 {
-  margin: 0;
-  font-size: 17px;
+  margin: 0 0 6px;
+  font: 800 28px/1 var(--font-num);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.sess-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.sess-head .chip {
+  padding: 0;
+  white-space: normal;
+  text-wrap: balance;
+  background: none;
+  font-weight: 500;
+}
+
+.sess-head .body-map {
+  flex: none;
+  height: 84px;
 }
 
 .sess-meta {
-  margin: 2px 0 6px;
+  margin: 2px 0 0;
 }
 
 ul.ex,
@@ -517,16 +618,15 @@ ul.prs {
 }
 
 ul.ex li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 8px;
   padding: 10px 0;
   border-top: 1px solid var(--line);
 }
 
-ul.ex li:first-child {
-  border-top: 0;
-}
 
 .ex-line {
   display: flex;
@@ -669,11 +769,11 @@ ol.days {
 ol.days li {
   display: grid;
   place-items: center;
-  height: 32px;
+  height: 40px;
   border-radius: 8px;
-  background: var(--chip);
+  background: var(--card);
   color: var(--muted);
-  font: 800 15px/1 var(--font-num);
+  font: 600 17px/1 var(--font-num);
 }
 
 ol.days li.done {
@@ -712,20 +812,81 @@ section.next ul.preview {
   margin-top: 4px;
 }
 
+section.next .tag {
+  margin-bottom: 8px;
+}
+
+section.next button.primary {
+  min-height: 56px;
+  margin-top: 0;
+  border-radius: 10px;
+  font-size: 18px;
+}
+
+section.next .chips {
+  gap: 4px 16px;
+  margin: 14px 0 8px;
+}
+
+section.next .chip {
+  padding: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+}
+
 /* The Tag: session name, then the first lift's target in start-number
    numerals. Pieces wrap rather than overflow on a 320 px screen. */
 .tag {
+  position: relative;
   margin: 0 0 12px;
-  padding: 14px 16px 16px;
+  padding: 18px 20px;
   border-radius: 10px;
   background: var(--tag);
   color: var(--tag-ink);
 }
 
+/* Pin holes in the top corners, as on a race number. */
+.tag::after {
+  content: "";
+  position: absolute;
+  inset: 8px 8px auto;
+  height: 6px;
+  background:
+    radial-gradient(circle, var(--bg) 2.6px, transparent 3.1px) left / 6px 6px no-repeat,
+    radial-gradient(circle, var(--bg) 2.6px, transparent 3.1px) right / 6px 6px no-repeat;
+  pointer-events: none;
+}
+
+/* The Tag with the muscles it trains on its right. */
+.tag.mapped {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  column-gap: 12px;
+}
+
+.tag.mapped > :not(.body-map) {
+  grid-column: 1;
+}
+
+/* "102.5 kg × 12" fits beside the map on most phones. */
+.tag.mapped .tag-num {
+  font-size: 54px;
+}
+
+.tag.mapped .body-map {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  height: 122px;
+  margin-right: -4px;
+}
+
 .tag h2 {
   margin: 0;
-  font: 800 16px/1.1 var(--font-num);
-  letter-spacing: 0.06em;
+  font: 800 22px/1.05 var(--font-num);
+  letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
@@ -735,7 +896,7 @@ section.next ul.preview {
   align-items: baseline;
   column-gap: 0.18em;
   margin: 6px 0 4px;
-  font: 800 60px/0.95 var(--font-num);
+  font: 800 68px/0.9 var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -774,7 +935,8 @@ ul.preview li .muted {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .ex-name small {
@@ -795,8 +957,10 @@ ul.preview li .muted {
 }
 
 .session-info h2 {
-  font-size: 17px;
   margin: 0;
+  font: 800 24px/1 var(--font-num);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 .session-info p {
@@ -823,7 +987,12 @@ ul.preview li .muted {
 .stats {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  gap: 1px;
+  margin: 12px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--line);
 }
 
 .summary-line {
@@ -834,7 +1003,7 @@ ul.preview li .muted {
 }
 
 .stat .v {
-  font: 800 32px/1.05 var(--font-num);
+  font: 800 44px/0.95 var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -909,8 +1078,25 @@ main.workout {
    line is one line high and the last row is always there, so the Tag keeps
    one height and the list under it never jumps. */
 .wk-tag {
+  overflow: hidden;
   margin: 0;
-  padding: 10px 14px 12px;
+  padding: 14px 20px;
+}
+
+/* The rest left, as a level behind the number: it drains right to left, so a
+   look from the bench says how long without reading. */
+.wk-tag::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #bcdcfb;
+  transform: scaleX(var(--left, 0));
+  transform-origin: left;
+  transition: transform 0.25s linear;
+}
+
+.wk-tag > :not(.sr-only) {
+  position: relative;
 }
 
 .wk-tag h2,
@@ -938,12 +1124,33 @@ main.workout {
 }
 
 .wk-tag .tag-num {
-  margin: 4px 0 2px;
-  font-size: 52px;
+  margin: 4px 0 3px;
+  font-size: 64px;
 }
 
 .wk-tag.go .tag-num {
-  color: var(--accent-fill);
+  color: inherit;
+}
+
+/* GO turns the whole Tag blue: the one moment to look up. */
+.wk-tag.go {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+}
+
+/* At once: a fade would pass through white text on white. */
+.wk-tag.go::before {
+  display: none;
+}
+
+.wk-tag.go .tag-sub,
+.wk-tag.go .tag-why {
+  color: inherit;
+}
+
+.wk-tag.go .tag-offer button {
+  border-color: currentColor;
+  color: inherit;
 }
 
 .tag-actions {
@@ -983,31 +1190,46 @@ main.workout {
 }
 
 .wk-bar {
-  height: 4px;
-  margin-top: 8px;
-  border-radius: 999px;
-  background: var(--track);
-  overflow: hidden;
+  margin-top: 10px;
 }
 
-.wk-bar span {
-  display: block;
-  height: 100%;
+/* One pip a set, a wider gap between exercises. */
+.pips {
+  display: flex;
+  gap: 6px;
+}
+
+.pips span {
+  display: flex;
+  flex: 1 1 0;
+  gap: 2px;
+}
+
+.pips i {
+  flex: 1;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--track);
+  transition: background-color 0.3s var(--out);
+}
+
+.pips i.done {
   background: var(--accent);
-  transform-origin: left;
-  transition: transform 0.3s ease;
+}
+
+section.next .pips {
+  margin: 0 0 12px;
 }
 
 .ex-card.current,
 .warm-card.current {
-  border-color: var(--accent);
+  border-color: #3a4048;
 }
 
 .ex-head {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-bottom: 2px;
 }
 
 .ex-title {
@@ -1021,11 +1243,11 @@ main.workout {
 
 .ex-head h3 {
   margin: 0;
-  font-size: 17px;
+  font-size: 19px;
 }
 
 .ex-head .count {
-  margin-left: auto;
+  margin: 3px 0 0 auto;
   padding: 2px 9px;
   border-radius: 999px;
   background: var(--chip);
@@ -1124,14 +1346,14 @@ button.link {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 2px 0 4px;
+  margin: 0;
 }
 
 .ex-help .cue,
 .ex-help .cue-list {
   flex: 1;
   min-width: 0;
-  margin: 12px 0 0;
+  margin: 11px 0 0;
   color: var(--muted);
   font-size: 14px;
 }
@@ -1292,7 +1514,7 @@ details.why p {
 /* Weight gets the widest column so "102.5" fits on a 320 px screen. */
 .set {
   display: grid;
-  grid-template-columns: 24px 0.95fr 1.35fr 0.85fr 0.75fr 40px;
+  grid-template-columns: 24px 0.9fr 1.3fr 0.85fr 0.8fr 46px;
   gap: 4px;
   align-items: center;
   margin: 6px 0;
@@ -1343,17 +1565,16 @@ details.why p {
 
 .set .prev {
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.2;
+  font: 600 15px/1.1 var(--font-num);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
 .set.head {
+  margin-bottom: 0;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 0;
+  font-weight: 500;
 }
 
 .set.head span {
@@ -1379,14 +1600,15 @@ details.why p {
   min-width: 0;
   padding: 8px 2px;
   text-align: center;
-  min-height: 44px;
+  min-height: 48px;
+  font: 600 23px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
   transition: background-color 0.2s, border-color 0.2s;
 }
 
 /* Hints like "6–10" fit the narrow reps and RIR columns on a 320 px screen. */
 .set input::placeholder {
-  font-size: 14px;
+  font: 600 18px/1 var(--font-num);
   color: var(--muted);
   opacity: 1;
 }
@@ -1407,13 +1629,16 @@ details.why p {
 }
 
 .tick {
+  min-height: 48px;
   padding: 0;
   color: var(--muted);
 }
 
 .tick .ico {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.5;
+  transition: transform 0.35s var(--out);
 }
 
 .set.done .tick {
@@ -1422,39 +1647,44 @@ details.why p {
   color: var(--done-text);
 }
 
-/* Progress */
-.stats {
-  margin: 12px 0;
+.set:not(.done) .tick .ico {
+  transform: scale(0.8);
 }
 
+/* The set to do next: its numbers in full white, its tick the one blue one. */
+.set.now input {
+  border-color: #4b535c;
+  color: var(--text);
+}
+
+.set.now .n {
+  color: var(--text);
+}
+
+.set.now .tick {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-text);
+}
+
+/* Progress */
 .stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  gap: 4px;
+  padding: 14px 16px 12px;
   background: var(--card);
-  box-shadow: var(--shadow);
 }
 
 .stat .k {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--muted);
 }
 
-.stat .k .ico {
-  width: 16px;
-  height: 16px;
-  color: var(--accent-ink);
-}
 
 .stat .v small {
-  font-size: 16px;
+  font-size: 22px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -1479,7 +1709,7 @@ details.why p {
   display: block;
   width: 100%;
   min-height: 3px;
-  border-radius: 6px 6px 2px 2px;
+  border-radius: 4px 4px 1px 1px;
   background: var(--track);
 }
 
@@ -1539,6 +1769,85 @@ ul.bars li {
   background: var(--done);
 }
 
+/* The muscle map. Blue deepens towards the target; green has met it. */
+.body-map {
+  display: block;
+  aspect-ratio: 176 / 201;
+}
+
+.body-map .body {
+  fill: var(--map-body);
+}
+
+.body-map .m {
+  fill: var(--map-off);
+  stroke: var(--map-body);
+  stroke-width: 1;
+}
+
+.body-map .m.on {
+  fill: var(--accent);
+}
+
+.body-map .m.met {
+  fill: var(--done);
+}
+
+.body-map .lines {
+  fill: none;
+  stroke: var(--map-body);
+  stroke-width: 0.9;
+}
+
+.tag .body-map {
+  --map-body: #dcdcd6;
+  --map-off: #c6c6bf;
+}
+
+.volume .body-map {
+  width: min(100%, 300px);
+  margin: 12px auto 4px;
+}
+
+.map-key {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.map-key span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.map-key .met::before {
+  background: var(--done);
+}
+
+.ex-works {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 16px;
+}
+
+.ex-works .body-map {
+  flex: none;
+  height: 112px;
+}
+
+.ex-works .how-facts {
+  margin: 0;
+}
+
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1559,12 +1868,42 @@ summary {
   font-weight: 500;
 }
 
+.chart {
+  position: relative;
+  margin: 4px 0 8px;
+}
+
+.chart .hi,
+.chart .lo {
+  position: absolute;
+  left: 0;
+  padding-right: 6px;
+  background: var(--card);
+  color: var(--muted);
+  font: 600 14px/1 var(--font-num);
+  transform: translateY(-50%);
+}
+
+.chart .hi {
+  top: 10.6%;
+}
+
+.chart .lo {
+  top: 89.4%;
+}
+
 .trend {
   display: block;
   width: 100%;
   height: auto;
-  margin: 8px 0 2px;
+  padding-left: 30px;
   overflow: visible;
+}
+
+.trend .rules {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
 }
 
 .trend polyline {
@@ -1573,15 +1912,51 @@ summary {
   stroke-width: 2.5;
   stroke-linejoin: round;
   stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: draw 0.7s var(--out);
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .trend .area {
   fill: var(--accent);
-  opacity: 0.12;
+  opacity: 0.1;
 }
 
 .trend circle {
   fill: var(--accent);
+}
+
+.trend circle.last {
+  fill: var(--text);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.spark {
+  flex: none;
+  width: 72px;
+  height: 28px;
+  margin-left: auto;
+}
+
+.spark polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.spark circle {
+  fill: var(--accent-ink);
 }
 
 .trend-caption {
@@ -1631,8 +2006,13 @@ ul.hist li span:last-child {
   color: var(--good-text);
 }
 
+/* Green only once alerts are on; the rest are plain notes. */
+.rest-status:not(.on) {
+  color: var(--muted);
+}
+
 .sync-status.bad,
-.rest-status.bad {
+.rest-status.bad:not(.on) {
   color: var(--warn-text);
 }
 
@@ -1823,7 +2203,7 @@ button:disabled {
 .code-form input {
   display: block;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   margin-top: 4px;
 }
 
@@ -1836,17 +2216,20 @@ button.checkin {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(64px + env(safe-area-inset-bottom));
+  bottom: calc(72px + env(safe-area-inset-bottom));
   z-index: 10;
   display: flex;
   gap: 10px;
   align-items: center;
   justify-content: flex-start;
-  width: 100%;
-  min-height: 56px;
-  padding: 8px 12px;
+  width: calc(100% - 16px);
+  max-width: 624px;
+  min-height: 60px;
+  margin: 0 auto;
+  padding: 8px 12px 8px 14px;
   border: 0;
-  border-radius: 0;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
   background: var(--accent-fill);
   color: var(--accent-text);
   text-align: left;
@@ -1870,7 +2253,8 @@ button.checkin {
 }
 
 .wk-mini-text strong.num {
-  font: 800 20px/1.1 var(--font-num);
+  text-align: left;
+  font: 800 24px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1908,6 +2292,7 @@ button.checkin {
 }
 
 .tabs {
+  --pad: max(0px, (100vw - 640px) / 2);
   position: fixed;
   left: 0;
   right: 0;
@@ -1915,9 +2300,22 @@ button.checkin {
   z-index: 10;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  background: var(--bg);
+  padding: 0 var(--pad) env(safe-area-inset-bottom);
   border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--bg);
+}
+
+/* One marker slides to the open tab. */
+.tabs::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: calc(var(--pad) + (100% - 2 * var(--pad)) * (0.125 + 0.25 * var(--tab, 0)) - 28px);
+  width: 56px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  transition: left 0.35s var(--out);
 }
 
 .tabs button {
@@ -1942,8 +2340,6 @@ button.checkin {
   place-items: center;
   width: 56px;
   height: 30px;
-  border-radius: 999px;
-  transition: background-color 0.2s;
 }
 
 .tab-ico .ico {
@@ -1956,9 +2352,6 @@ button.checkin {
   font-weight: 700;
 }
 
-.tabs button.active .tab-ico {
-  background: var(--accent-soft);
-}
 
 /* Bottom sheet (sheet.rs). anime.js slides the panel; the backdrop fades. */
 dialog.sheet {
@@ -2094,6 +2487,10 @@ dialog.sheet::backdrop {
   font-size: 20px;
 }
 
+.sheet-head h2:focus {
+  outline: none;
+}
+
 /* Sections inside a sheet are separated by rules, not nested cards. */
 .sheet .card {
   margin: 0;
@@ -2158,6 +2555,33 @@ dialog.sheet::backdrop {
   .ring {
     display: none;
   }
+
+  .tag.mapped .body-map {
+    height: 104px;
+  }
+
+  .tag.mapped .tag-num {
+    font-size: 46px;
+  }
+
+  .sess-head .body-map {
+    height: 68px;
+  }
+
+  /* "Next: …" takes two lines here, so set targets keep room for both. */
+  .wk-tag .tag-sub {
+    min-height: 2.6em;
+  }
+
+  .spark {
+    width: 52px;
+  }
+
+  /* "102.5" fits its field. */
+  .set input {
+    padding-inline: 0;
+    font-size: 20px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2192,8 +2616,8 @@ ol.block-weeks {
 }
 
 ol.block-weeks li {
-  height: 8px;
-  border-radius: 999px;
+  height: 10px;
+  border-radius: 3px;
   background: var(--track);
 }
 
@@ -2202,31 +2626,30 @@ ol.block-weeks li.done {
 }
 
 ol.block-weeks li.now {
-  background: var(--accent-ink);
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
+  background: var(--text);
 }
 
 ol.block-weeks li.deload:not(.now) {
-  background: repeating-linear-gradient(135deg, var(--track) 0 4px, var(--chip) 4px 8px);
+  background: repeating-linear-gradient(135deg, var(--map-off) 0 3px, var(--chip) 3px 6px);
 }
 
 .ex-dose {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  display: contents;
 }
 
 /* A quiet text button: one per exercise would be loud as an outlined one. */
 .ex-dose button.small {
-  margin-top: 0;
-  flex: none;
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 44px;
+  margin: 0 -8px 0 0;
+  padding: 4px 8px;
   border-color: transparent;
   background: transparent;
   color: var(--accent-ink);
   font-weight: 600;
-  padding: 4px 8px;
 }
 
 .ex-dose button.small:hover {
@@ -2361,16 +2784,25 @@ ul.workouts li button.small {
 }
 
 ul.lifts li + li {
-  margin-top: 6px;
+  border-top: 1px solid var(--line);
 }
 
 button.lift {
+  justify-content: flex-start;
+  gap: 12px;
   width: 100%;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 10px 12px;
+  min-height: 60px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
   text-align: left;
+}
+
+.lift-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
 }
 
 .lift-name {
@@ -2382,33 +2814,27 @@ button.lift {
   gap: 6px;
 }
 
-ul.records {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
 
 ul.records li {
-  display: flex;
-  flex-direction: column;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--chip);
+  display: grid;
+  grid-template-columns: 4.5em auto 1fr;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
 }
 
 ul.records .k {
-  font-size: 13px;
   color: var(--muted);
 }
 
 ul.records .v {
-  font: 800 28px/1.05 var(--font-num);
+  font: 800 26px/1.05 var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 
 ul.records .muted {
-  font-size: 12px;
-  min-height: 1.2em;
+  text-align: right;
+  font-size: 14px;
 }
 
 .edit-head,
@@ -2453,7 +2879,7 @@ ul.records .muted {
 .body-form .row input {
   display: block;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   margin-top: 4px;
 }
 
@@ -2799,12 +3225,8 @@ section.tag .tag-do button:not(.primary) {
 
 .desk-head,
 section.last h3 {
-  margin: 22px 0 4px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  margin-top: 0;
+  font-size: 17px;
 }
 
 ul.jobs {
@@ -2946,8 +3368,8 @@ section.last button {
   font-size: 13px;
 }
 
-/* An exercise's name, wherever it is listed, opens its sheet: blue, like
-   everything else to tap. */
+/* An exercise's name, wherever it is listed, opens its sheet. In a list the
+   chevron says so; in an open exercise "How to do it" does, beside it. */
 button.ex-open,
 button.ex-name-btn {
   justify-content: flex-start;
@@ -2958,16 +3380,40 @@ button.ex-name-btn {
   text-align: left;
 }
 
-button.ex-open .ex-link,
-button.ex-open .ex-name,
 button.ex-name-btn {
-  color: var(--accent-ink);
+  min-height: 32px;
+  color: var(--text);
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 ul.ex button.ex-open {
   flex-wrap: wrap;
-  gap: 6px 8px;
-  font-weight: 500;
+  gap: 0 8px;
+  min-height: 0;
+  font-weight: 600;
+}
+
+/* The whole row opens the exercise, not only its name; Swap sits above. */
+ul.ex button.ex-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+ul.ex button.ex-open:active,
+ul.preview button.ex-open:active,
+button.lift:active {
+  transform: none;
+}
+
+ul.ex button.ex-open:focus-visible {
+  outline: none;
+}
+
+ul.ex li:has(.ex-open:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 ul.preview li {
@@ -2978,6 +3424,22 @@ ul.preview button.ex-open {
   flex: 1;
   justify-content: space-between;
   gap: 12px;
+  min-height: 48px;
+}
+
+ul.preview button.ex-open .muted {
+  margin-left: auto;
+  color: var(--text);
+  font: 600 18px/1 var(--font-num);
+  letter-spacing: 0.01em;
+}
+
+ul.preview button.ex-open > .ico,
+button.lift > .ico {
+  width: 16px;
+  height: 16px;
+  margin-right: -4px;
+  color: var(--muted);
 }
 
 /* The other sessions on Today: their exercises fold under the row. */
@@ -2987,7 +3449,8 @@ ul.preview button.ex-open {
 
 .sess-ex {
   flex-basis: 100%;
-  padding-bottom: 0;
+  margin-bottom: -10px;
+  padding: 2px 0 0;
 }
 
 .sess-ex summary {
