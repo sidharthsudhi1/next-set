@@ -85,6 +85,11 @@ pub fn reduced_motion() -> bool {
         .is_some_and(|m| m.matches())
 }
 
+/// "set" for one, else "sets".
+pub fn set_word(n: usize) -> &'static str {
+    if n == 1 { "set" } else { "sets" }
+}
+
 /// "12,340".
 pub fn fmt_int(n: i64) -> String {
     let digits = n.unsigned_abs().to_string();

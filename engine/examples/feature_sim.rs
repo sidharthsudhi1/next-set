@@ -985,6 +985,9 @@ mod targets {
     const NOW_10_WEEKS: [f64; 4] = [2.693, 8.347, 0.013, 11.717]; // below range, failure, junk, gain
     const NOW_10_DAYS: [f64; 4] = [0.090, 2.703, 0.830, 4.196];
     const NOW_OVER_PREDICTORS_GAIN: f64 = 14.456;
+    // A flat 10% cut after 16 weeks off, while a break used up the climb's
+    // 16 weeks (commit 6914f33).
+    const NOW_16_WEEKS_FLAT: f64 = 16.5;
 
     /// The app after a break, age 30, losing `rate` a week past week 3.
     fn back_after(gap_weeks: f64, rate: f64) -> ComebackStats {
@@ -1018,6 +1021,21 @@ mod targets {
             "{:.2}%",
             r.gain_after
         );
+    }
+
+    #[test]
+    fn t3_coming_back_after_16_weeks_costs_no_strength_either() {
+        // The flat cut is the yardstick: it starts heavier, and has the same climb.
+        let flat = comeback_row(Comeback::Flat10, 16.0, 0.0125, false, N, 5000);
+        let r = back_after(16.0, 0.0125);
+        assert!(
+            r.gain_after >= flat.gain_after - 1.0 && r.gain_after >= NOW_16_WEEKS_FLAT - 0.5,
+            "{:.2}%, flat {:.2}%",
+            r.gain_after,
+            flat.gain_after
+        );
+        assert!(r.below_range <= 0.3, "{:.2} of 9 sets", r.below_range);
+        assert!(r.grind <= 2.5, "{:.2} of 9 sets", r.grind);
     }
 
     #[test]
@@ -1066,12 +1084,15 @@ mod targets {
 
     #[test]
     fn t8_logging_rir_costs_a_novice_almost_no_strength() {
-        let blank = gain(RirPolicy::Blank, 1.0, 1.0, 0.0036);
-        let logged = gain(RirPolicy::AsLogged, 1.0, 1.0, 0.0036);
-        assert!(
-            logged >= blank - 0.5,
-            "{logged:.2}% logged, {blank:.2}% blank"
-        );
+        // Losing a rep a set, or half a rep.
+        for drop in [1.0, 0.5] {
+            let blank = rir_row(RirPolicy::Blank, 1.0, 1.0, 0.0036, drop, N).gain;
+            let logged = rir_row(RirPolicy::AsLogged, 1.0, 1.0, 0.0036, drop, N).gain;
+            assert!(
+                logged >= blank - 0.5,
+                "{logged:.2}% logged, {blank:.2}% blank, {drop} reps a set"
+            );
+        }
     }
 
     #[test]

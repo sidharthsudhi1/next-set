@@ -2,6 +2,7 @@
 //! how to do it, with its demo; the dose and next target when it was opened
 //! from a session; and what was done last time.
 
+use crate::fx::set_word;
 use crate::progress_tab::LiftLink;
 use crate::sheet::Sheet;
 use crate::workout_tab::{gear, target};
@@ -160,8 +161,9 @@ fn plan_part(pe: &PlannedExercise, d: &AppData) -> impl IntoView + use<> {
     let pe = if deload { deload_dose(pe) } else { pe.clone() };
     let t = target(&pe, d, deload);
     let dose = format!(
-        "{} sets × {}–{} reps · {}–{} reps in reserve · rest {}",
+        "{} {} × {}–{} reps · {}–{} reps in reserve · rest {}",
         pe.sets,
+        set_word(pe.sets.into()),
         pe.rep_min,
         pe.rep_max,
         pe.rir_min,

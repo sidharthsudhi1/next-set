@@ -5,7 +5,7 @@
 
 use crate::coach::{Mode, configured, new_id};
 use crate::exercise_sheet::ExerciseSheet;
-use crate::fx::{Ticker, fmt_int};
+use crate::fx::{Ticker, fmt_int, set_word};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
 use crate::workout_tab::ask_coach;
@@ -499,7 +499,8 @@ fn Workouts(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> impl I
                     if let Some(min) = w.minutes().filter(|&m| m > 0) {
                         meta.push_str(&format!(" · {min} min"));
                     }
-                    meta.push_str(&format!(" · {} sets", sets_done(w)));
+                    let sets = sets_done(w);
+                    meta.push_str(&format!(" · {sets} {}", set_word(sets)));
                     if kg > 0.0 {
                         meta.push_str(&format!(" · {} kg", fmt_int(kg as i64)));
                     }

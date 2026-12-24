@@ -199,6 +199,16 @@ test('any session can be started, and weights pre-fill from last time', async ({
   expect((await stored(page)).next_session).toBe(0);
 });
 
+test('one set is "1 set", not "1 sets"', async ({ page }) => {
+  await startSession(page, 'Upper A');
+  // No weight, so the summary's Tag prints the sets.
+  await logSet(page, 0, { kg: 0, reps: 8 });
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await expect(page.locator('section.summary .tag-num')).toHaveText('1 set');
+  await tab(page, 'Progress');
+  await expect(page.locator('.workout-info').first()).toHaveText(/ · 1 set$/);
+});
+
 test('finishing shows a summary, and a heavier lift counts as a record', async ({ page }) => {
   await startSession(page, 'Upper A');
   await logSet(page, 0, { kg: 60, reps: 8, rir: 2 });
