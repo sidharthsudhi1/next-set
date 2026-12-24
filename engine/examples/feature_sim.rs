@@ -974,10 +974,6 @@ fn main() {
 /// The plan's targets (`docs/feature-plan.md`, local), at 300 lifters a row so
 /// a debug build runs them in well under a second. They measure the engine:
 /// `Comeback::Now` and `RirPolicy::AsLogged` are the app as it is.
-///
-/// A target for a later phase is ignored until that phase lands; run
-/// `cargo test -p engine --example feature_sim -- --ignored` to see where the
-/// engine stands. A guard (not ignored) holds now and must keep holding.
 #[cfg(test)]
 mod targets {
     use super::*;
