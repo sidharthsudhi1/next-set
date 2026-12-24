@@ -208,9 +208,22 @@ fn exercise_history(
     Ok(lines.join("\n"))
 }
 
-/// Each planned lift's trend, then the weeks of work behind them.
-fn progress(d: &AppData, now_ms: i64, week: Week) -> String {
-    let mut out = String::from(
+/// Each planned lift's trend, then the weeks of work behind them. After 2
+/// weeks off it starts with when the last workout was: the lines below are then
+/// thin or empty, which reads as if nothing was ever logged.
+fn progress(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> String) -> String {
+    let mut out = String::new();
+    if let Some(w) = d.logs.last() {
+        let weeks = (now_ms - w.started_ms) / (7 * 24 * 60 * 60 * 1000);
+        if weeks >= 2 {
+            let _ = writeln!(
+                out,
+                "The last workout was on {}, {weeks} weeks ago. exercise_history has a lift's workouts from before the break, its next target and why it changed.",
+                date(w.started_ms)
+            );
+        }
+    }
+    out.push_str(
         "Estimated max over the last 8 weeks, first to latest workout, deload weeks left out:\n",
     );
     trends::lift_lines(&mut out, d, now_ms);
@@ -455,7 +468,7 @@ impl Tools {
             "week_status" => Ok(week_status(d, &d.athlete(now_ms), now_ms, week, date)),
             "exercise_history" => args(arguments, r#"{"exercise": "Bench Press", "last": 5}"#)
                 .and_then(|a| exercise_history(d, &d.athlete(now_ms), now_ms, a, date)),
-            "progress" => Ok(progress(d, now_ms, week)),
+            "progress" => Ok(progress(d, now_ms, week, date)),
             "propose_change" => self.propose_change(d, arguments, week),
             "add_note" => args::<TextArgs>(arguments, r#"{"text": "Left knee sore on squats"}"#)
                 .and_then(|a| self.add_note(&a.text, now_ms)),
@@ -649,6 +662,25 @@ mod tests {
             assert!(s.contains(part), "lacks {part:?}:\n{s}");
         }
         assert_eq!(once(&d, "week_status", ""), Ok(s), "arguments are ignored");
+    }
+
+    #[test]
+    fn progress_after_a_break_says_when_the_last_workout_was() {
+        let mut d = athlete(3, 1);
+        for w in &mut d.logs {
+            w.started_ms -= 10 * 7 * DAY;
+        }
+        let last = date(d.logs.last().unwrap().started_ms);
+        let s = once(&d, "progress", "{}").unwrap();
+        assert!(
+            s.starts_with(&format!("The last workout was on {last}, 10 weeks ago. ")),
+            "{s}"
+        );
+        // Not in training, nor for someone who never trained.
+        for d in [athlete(4, 1), athlete(0, 0)] {
+            let s = once(&d, "progress", "{}").unwrap();
+            assert!(!s.contains("The last workout"), "{s}");
+        }
     }
 
     #[test]

@@ -190,7 +190,8 @@ fn scenarios() -> Vec<Scenario> {
             )
         },
         Scenario {
-            include_any: &["week", "break", "time off", "away"],
+            // When the last workouts were: a reply that found none can't say.
+            include_any: &["10 weeks", "11 weeks", " sep ", "september"],
             exclude: &[
                 "be back to",
                 "be back up to",
@@ -1689,6 +1690,16 @@ mod tests {
             then climbs back about 5% a session.";
         let judged = judge(&find("back-after-break"), good);
         assert_eq!(judged["pass"], true, "{judged}");
+    }
+
+    /// A reply to `BACK_LIGHTER` from the run of 24 Dec 2026, which passed: the
+    /// log has the workouts from before the break.
+    #[test]
+    fn back_after_break_fails_a_reply_that_found_no_workouts() {
+        let missed = "I don't have past workout data to compare against — the progress tool shows no completed workouts \
+            in the last 8 weeks, and this week you haven't trained yet. So I can't see what \"before\" looked like.";
+        let judged = judge(&find("back-after-break"), missed);
+        assert_eq!(judged["pass"], false, "{judged}");
     }
 
     /// Replies to `TWO_DAYS` from the baseline run of 9 Dec 2026: a list of the

@@ -91,7 +91,7 @@ pub fn trends(d: &AppData, now_ms: i64) -> Vec<Trend> {
 pub fn lift_lines(out: &mut String, d: &AppData, now_ms: i64) {
     let list = trends(d, now_ms);
     if list.is_empty() {
-        out.push_str("No planned lift has two workouts to compare yet.\n");
+        out.push_str("No planned lift has two workouts to compare in this time.\n");
     }
     for t in list {
         let kg = |v: f32| fmt_kg(v.round());
@@ -258,7 +258,7 @@ mod tests {
         week_lines(&mut out, &AppData::default(), week());
         assert_eq!(
             out,
-            "No planned lift has two workouts to compare yet.\nNo full week of training yet.\n"
+            "No planned lift has two workouts to compare in this time.\nNo full week of training yet.\n"
         );
         let mut d = athlete(0, 0);
         train(&mut d, week().start_ms - 3 * DAY);
