@@ -18,7 +18,7 @@ The screenshots show a sample lifter in week 4 of a 6-week block, building muscl
     <td align="center" width="25%"><img src=".github/screenshots/today.png" alt="Today screen: next session Upper B, first lift 30 kg for 8 reps, with session time, exercises and sets"><br><b>Today</b><br>The next session and its first lift, with the weights already worked out.</td>
     <td align="center" width="25%"><img src=".github/screenshots/warm-up.png" alt="Workout open with the warm-up first: easy cardio, arm circles, incline push-ups and arm swings, about 8 minutes"><br><b>Warm-up first</b><br>About 8 minutes, picked from the day's lifts.</td>
     <td align="center" width="25%"><img src=".github/screenshots/logging.png" alt="Logging sets: two sets ticked, a 2:00 rest timer, and last time's numbers beside each set"><br><b>Log and rest</b><br>Tick a set and the rest timer starts. Last time's numbers sit beside each set.</td>
-    <td align="center" width="25%"><img src=".github/screenshots/how-to.png" alt="How to do it sheet for the incline dumbbell press: demo video area, three form cues and the muscles worked"><br><b>How to do it</b><br>Form cues and a demo video for every exercise.</td>
+    <td align="center" width="25%"><img src=".github/screenshots/how-to.png" alt="The incline dumbbell press sheet: demo video area, how to do it in three form cues, and the muscles worked"><br><b>How to do it</b><br>Form cues and a demo video for every exercise.</td>
   </tr>
   <tr>
     <td align="center"><img src=".github/screenshots/program.png" alt="Program screen: training week 4 of 6, week 6 is the deload, and a check that every muscle gets 10 or more sets twice a week"><br><b>Program</b><br>Where you are in the block, and when the deload comes.</td>
