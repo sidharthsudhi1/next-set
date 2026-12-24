@@ -4,7 +4,7 @@
 
 use crate::coach::{Coach, Mode, configured};
 use crate::exercise_sheet::ExerciseSheet;
-use crate::fx::{self, Confetti, fmt_int};
+use crate::fx::{self, Confetti, fmt_int, set_word};
 use crate::icons::{Icon, Svg};
 use crate::rest_alert::{RestAlerts, RestAlertsAsk};
 use crate::sheet::Sheet;
@@ -195,7 +195,7 @@ fn SummaryCard(summary: Summary) -> impl IntoView {
             view! {
                 {summary.sets}
                 " "
-                <small>"sets"</small>
+                <small>{set_word(summary.sets)}</small>
             }
             .into_any(),
             nth.clone(),
@@ -1000,7 +1000,7 @@ fn WorkoutTag(
             view! {
                 {done}
                 " "
-                <small>"sets"</small>
+                <small>{set_word(done)}</small>
             }
             .into_any()
         }
@@ -1331,8 +1331,9 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
         .and_then(|e| e.load().note())
         .map(|n| view! { <p class="load-note">{n}</p> });
     let why = format!(
-        "{} sets of {}–{} reps. Stop each set with {}–{} reps left, meaning you could still have done that many more. Rest {} between sets.",
+        "{} {} of {}–{} reps. Stop each set with {}–{} reps left, meaning you could still have done that many more. Rest {} between sets.",
         planned.sets,
+        set_word(planned.sets.into()),
         planned.rep_min,
         planned.rep_max,
         planned.rir_min,
