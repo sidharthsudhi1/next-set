@@ -3,10 +3,10 @@
 //! an error says how to fix the call.
 
 use super::card::{exercise_line, week_line};
-use crate::change::{Change, Preview, find_exercise, parse};
+use crate::change::{Change, Preview, find_exercise, parse, proposed};
 use crate::coach::{block_line, muscle_lines, name, set_text};
 use crate::data::{AppData, Week};
-use crate::memory::{CoachMemory, MAX_NOTES, NOTE_CHARS, Note, NoteError};
+use crate::memory::{CoachMemory, Decision, MAX_NOTES, NOTE_CHARS, Note, NoteError, Speaker};
 use crate::program::Session;
 use crate::progression::next_target;
 use crate::standards::Athlete;
@@ -265,6 +265,34 @@ fn preview_text(d: &AppData, change: &Change, p: &Preview) -> String {
     out
 }
 
+impl Proposal {
+    fn new(d: &AppData, change: &Change, p: &Preview) -> Proposal {
+        Proposal {
+            json: change.to_json(),
+            preview: preview_text(d, change, p).trim_end().to_string(),
+        }
+    }
+}
+
+/// The newest change the coach proposed in the chat, while the athlete can
+/// still apply it.
+pub(super) fn waiting_proposal(d: &AppData, week: Week) -> Option<Proposal> {
+    let (m, change) = d
+        .coach
+        .chat
+        .iter()
+        .rev()
+        .filter(|m| m.from == Speaker::Coach)
+        .find_map(|m| proposed(&m.text).map(|c| (m, c)))?;
+    let change = change.ok()?;
+    let lapsed = change.this_week_only() && m.at_ms < week.start_ms;
+    if lapsed || d.coach.decision(&m.id) != Decision::Waiting {
+        return None;
+    }
+    let p = d.preview(&change, week).ok().filter(|p| p.changes)?;
+    Some(Proposal::new(d, &change, &p))
+}
+
 /// The arguments with `total` turned into `days`, when a week change gives
 /// the week's total; None when there is no total.
 fn week_total(d: &AppData, week: Week, raw: &Value) -> Option<Result<String, String>> {
@@ -381,6 +409,10 @@ impl Tools {
         self.proposal.as_ref()
     }
 
+    pub(super) fn set_proposal(&mut self, proposal: Option<Proposal>) {
+        self.proposal = proposal;
+    }
+
     /// Runs one tool call. Either way the text goes back to the model.
     pub fn run(
         &mut self,
@@ -454,10 +486,7 @@ impl Tools {
             return Err(nothing_changes(&change, &p));
         }
         let preview = preview_text(d, &change, &p);
-        self.proposal = Some(Proposal {
-            json: change.to_json(),
-            preview: preview.trim_end().to_string(),
-        });
+        self.proposal = Some(Proposal::new(d, &change, &p));
         if !matches!(change, Change::Week(_)) {
             return Ok(preview);
         }

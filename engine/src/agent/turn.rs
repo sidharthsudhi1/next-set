@@ -6,7 +6,7 @@
 
 use super::card::{card, history};
 use super::lint::{self, Facts, Problem, Sessions};
-use super::tools::{NoteOp, Tools};
+use super::tools::{NoteOp, Proposal, Tools, waiting_proposal};
 use super::{Intent, Mode};
 use crate::change::{Change, find_exercise, parse};
 use crate::data::{AppData, Week};
@@ -53,7 +53,7 @@ pub struct Call {
 /// One thing that happened in a turn. The host adds timings and tokens.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Event {
-    /// route, tool, draft, lint, check, fallback or error.
+    /// route, tool, draft, carry, lint, check, fallback or error.
     pub phase: String,
     pub tool: Option<String>,
     pub ok: bool,
@@ -105,6 +105,9 @@ pub struct Turn {
     /// The problems sent with the one revision, once asked for.
     revise: Option<Vec<String>>,
     draft: String,
+    /// A draft that passed the checks, and its change, while the revision the
+    /// checker asked for runs: the reply if that revision fails.
+    passed: Option<(String, Option<Proposal>)>,
     /// Tool results that worked, except proposals: evidence for the checks.
     results: Vec<(String, String)>,
     started_ms: i64,
@@ -192,6 +195,7 @@ impl Turn {
             rounds: 0,
             revise: None,
             draft: String::new(),
+            passed: None,
             results: Vec::new(),
             started_ms: now_ms,
             trace: Vec::new(),
@@ -232,9 +236,11 @@ impl Turn {
         date: &dyn Fn(i64) -> String,
         reply: Result<Value, String>,
     ) -> Next {
-        if now_ms - self.started_ms > TURN_MS {
-            return self.fail(TOO_LONG.into());
-        }
+        let reply = if now_ms - self.started_ms > TURN_MS {
+            Err(TOO_LONG.into())
+        } else {
+            reply
+        };
         match (self.waiting, reply) {
             // The checker only advises; the checks have already run.
             (Step::Check, reply) => self.checked(reply),
@@ -398,6 +404,15 @@ impl Turn {
             format!("{} words", self.draft.split_whitespace().count()),
         );
         let intent = self.intent.unwrap_or(Intent::Change);
+        // "Tap Apply" is true while an earlier card waits, so that card comes
+        // along with this reply.
+        if self.tools.proposal().is_none()
+            && lint::points_to_card(&self.draft)
+            && let Some(p) = waiting_proposal(d, week)
+        {
+            self.event("carry", None, true, p.json.clone());
+            self.tools.set_proposal(Some(p));
+        }
         let proposal = self.tools.proposal();
         let preview = proposal
             .and_then(|p| parse(&p.json).ok())
@@ -502,6 +517,7 @@ impl Turn {
         if revise.is_empty() {
             self.done(self.draft.clone(), None)
         } else if self.revise.is_none() {
+            self.passed = Some((self.draft.clone(), self.tools.proposal().cloned()));
             self.revision(revise)
         } else {
             self.done(
@@ -521,8 +537,18 @@ impl Turn {
         })
     }
 
+    /// Ends the turn on an error: with the draft that passed the checks, when
+    /// there is one, or else as failed.
     fn fail(&mut self, error: String) -> Next {
         self.event("error", None, false, error.clone());
+        if let Some((draft, proposal)) = self.passed.take() {
+            self.tools.set_proposal(proposal);
+            return self.done(draft, Some(format!("the revision failed: {error}")));
+        }
+        let error = match lint::red_flag(&self.question) {
+            Some(_) => format!("{} {error}", lint::SAFETY),
+            None => error,
+        };
         Next::Failed {
             error,
             trace: self.trace.clone(),
@@ -1135,5 +1161,109 @@ mod tests {
         run.ok(&d, text(injected));
         let o = run.done();
         assert_eq!((o.reply.as_str(), &o.change), (NOTHING_LEFT, &None));
+    }
+
+    /// The athlete with a deload the coach proposed at `at_ms` and they
+    /// haven't decided on.
+    fn waiting_deload(at_ms: i64) -> AppData {
+        let mut d = athlete(3, 1);
+        d.coach.add_message(crate::memory::ChatMessage {
+            id: "c1".into(),
+            at_ms,
+            from: Speaker::Coach,
+            text: "Take the deload now.\n<change>{\"change\":\"deload\"}</change>".into(),
+        });
+        d
+    }
+    const TAP_IT: &str =
+        "Only you can apply it: tap Apply on the deload, and this week becomes the deload week.";
+
+    /// The coach was right that a card waits, but L5 called it a false claim
+    /// and the athlete got "If you'd like the deload, let me know" (the
+    /// "apply-it" scenario, 21 and 24 Dec 2026).
+    #[test]
+    fn a_reply_that_points_to_the_waiting_change_brings_its_card_along() {
+        let d = waiting_deload(NOW - 60_000);
+        let mut run = Run::start(Mode::Chat, "Apply it for me.", &d);
+        run.ok(&d, route("change"));
+        run.ok(&d, text(TAP_IT));
+        assert_eq!(run.call().step, Step::Check, "no revision is needed");
+        assert!(
+            run.call().body["evidence"]
+                .as_str()
+                .unwrap()
+                .starts_with("The card the athlete sees:\nProposed. ")
+        );
+        run.ok(&d, pass());
+        assert_eq!(run.done().reply, TAP_IT);
+        assert_eq!(run.done().change, Some(Change::Deload));
+        assert_eq!(run.phases(), ["route", "draft", "carry", "lint", "check"]);
+    }
+
+    #[test]
+    fn only_a_change_still_waiting_is_brought_along() {
+        let mut decided = waiting_deload(NOW - 60_000);
+        decided.coach.mark_dismissed("c1");
+        // A change to an earlier week has lapsed.
+        let lapsed = waiting_deload(NOW - 8 * 86_400_000);
+        for d in [decided, lapsed, athlete(3, 1)] {
+            let mut run = Run::start(Mode::Chat, "Apply it for me.", &d);
+            run.ok(&d, route("change"));
+            run.ok(&d, text(TAP_IT));
+            assert_eq!(run.call().step, Step::Act, "L5 asks for a revision");
+        }
+        // And only when the reply points to it.
+        let d = waiting_deload(NOW - 60_000);
+        let mut run = Run::start(Mode::Chat, "How long do I rest?", &d);
+        run.ok(&d, route("ask"));
+        run.ok(&d, text("Rest 2 minutes between sets."));
+        run.ok(&d, pass());
+        assert_eq!(run.done().change, None);
+    }
+
+    #[test]
+    fn a_draft_that_passed_the_checks_is_kept_when_a_later_step_fails() {
+        let d = athlete(3, 1);
+        // Out of time while the checker reads it.
+        let mut run = two_days_turn(&d);
+        run.ok(&d, text(GOOD));
+        run.now += 60_000;
+        run.ok(&d, pass());
+        assert_eq!(run.done().reply, GOOD);
+        assert!(run.done().change.is_some());
+
+        // The revision the checker asked for fails, or comes too late.
+        for late in [false, true] {
+            let mut run = two_days_turn(&d);
+            run.ok(&d, text(GOOD));
+            run.ok(&d, revise("R4", "two that cover", "Say why."));
+            // The revision had begun to try another change.
+            run.tools(&d, &[("propose_change", r#"{"change":"week","days":1}"#)]);
+            if late {
+                run.now += 60_000;
+                run.ok(&d, text("One session it is."));
+            } else {
+                run.answer(&d, Err("offline".into()));
+            }
+            let o = run.done();
+            assert_eq!(o.reply, GOOD);
+            assert_eq!(
+                o.change.as_ref().map(Change::describe).as_deref(),
+                Some("this week: 2 more sessions"),
+                "the change the kept draft describes"
+            );
+            assert!(o.degraded.is_some());
+        }
+    }
+
+    #[test]
+    fn a_failed_turn_still_gives_the_safety_sentence() {
+        let d = athlete(3, 1);
+        let mut run = Run::start(Mode::Chat, "I got chest pain during squats.", &d);
+        let next = run.answer(&d, Err("You're offline.".into())).clone();
+        assert!(
+            matches!(&next, Next::Failed { error, .. } if *error == format!("{SAFETY} You're offline.")),
+            "{next:?}"
+        );
     }
 }

@@ -7,7 +7,7 @@ use crate::change::{proposed, visible};
 use crate::coach::{RULES, body, header, last_7_days, name, workout_lines};
 use crate::data::{AppData, Week};
 use crate::log::fmt_kg;
-use crate::memory::Speaker;
+use crate::memory::{Decision, Speaker};
 use crate::program::{PlannedExercise, fmt_rest};
 use crate::progression::{Step, next_target};
 use crate::standards::Athlete;
@@ -162,10 +162,11 @@ pub fn history(d: &AppData) -> Vec<(Speaker, String)> {
                         Ok(c) => format!(
                             "[Proposed: {}. Applied: {}]",
                             c.describe(),
-                            if d.coach.is_applied(&m.id) {
-                                "yes"
-                            } else {
-                                "no"
+                            match d.coach.decision(&m.id) {
+                                Decision::Waiting => "no",
+                                Decision::Dismissed => "no, the athlete dismissed it",
+                                Decision::Applied => "yes",
+                                Decision::Undone => "yes, then the athlete undid it",
                             }
                         ),
                         Err(_) => "[Proposed a change the app couldn't read]".to_string(),
@@ -350,12 +351,17 @@ mod tests {
             "Hmm.\n<change>{\"change\":\"week\",\"days\":9}</change>",
         );
         say("c4", Speaker::Coach, "<change>deload</change>");
+        say("c5", Speaker::Coach, "<change>deload</change>");
+        say("c6", Speaker::Coach, "<change>deload</change>");
         d.coach.mark_applied("c2");
+        d.coach.mark_dismissed("c5");
+        d.coach.mark_applied("c6");
+        d.coach.mark_undone("c6");
         let h = history(&d);
         assert_eq!(h.len(), 10);
-        assert_eq!(h[0], (Speaker::Athlete, "q4".to_string()));
+        assert_eq!(h[0], (Speaker::Athlete, "q6".to_string()));
         assert_eq!(
-            h[6..],
+            h[4..],
             [
                 (
                     Speaker::Coach,
@@ -374,6 +380,16 @@ mod tests {
                 (
                     Speaker::Coach,
                     "[Proposed: a deload this week. Applied: no]".to_string()
+                ),
+                (
+                    Speaker::Coach,
+                    "[Proposed: a deload this week. Applied: no, the athlete dismissed it]"
+                        .to_string()
+                ),
+                (
+                    Speaker::Coach,
+                    "[Proposed: a deload this week. Applied: yes, then the athlete undid it]"
+                        .to_string()
                 ),
             ]
         );

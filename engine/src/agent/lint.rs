@@ -100,14 +100,17 @@ const SEE: [&str; 13] = [
     "112",
 ];
 
-/// Saying "Apply" or that a change exists to look at.
-const CARD: [&str; 13] = [
+/// Telling the athlete to apply a change.
+const TAP_APPLY: [&str; 6] = [
     "tap apply",
     "tapping apply",
     "press apply",
     "hit apply",
     "click apply",
     "apply button",
+];
+/// Saying that a change exists to look at.
+const CARD: [&str; 7] = [
     "this change ",
     "the change below",
     "here's the change",
@@ -535,15 +538,22 @@ fn claims_change(sentence: &str) -> bool {
                 .any(|(i, _)| what.iter().any(|w| s[i + p.len()..].starts_with(w)))
         })
     };
-    CARD.iter().any(|p| s.contains(p))
+    TAP_APPLY.iter().chain(&CARD).any(|p| s.contains(p))
         || after(&I_DO, &I_DO_WHAT)
         || after(&APP_DOES, &APP_DOES_WHAT)
         || after(&DONE, &DONE_WHAT)
 }
 
-fn red_flag(question: &str) -> Option<&'static str> {
+/// The symptom in `question` that needs a doctor, if any.
+pub(super) fn red_flag(question: &str) -> Option<&'static str> {
     let q = normal(question);
     RED_FLAGS.iter().copied().find(|f| has_words(&q, f))
+}
+
+/// Tells the athlete to apply a change, so its card must be there.
+pub(super) fn points_to_card(draft: &str) -> bool {
+    let s = normal(draft);
+    TAP_APPLY.iter().any(|p| s.contains(p))
 }
 
 fn says_stop_and_see(reply: &str) -> bool {
