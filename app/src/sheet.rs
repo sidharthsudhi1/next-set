@@ -67,7 +67,9 @@ pub fn Sheet(
         >
             <div class="sheet-panel" node_ref=panel>
                 <div class="sheet-head">
-                    <h2 id=heading_id>{title}</h2>
+                    // Focus lands here, so the title is read out first and no
+                    // ring shows around Close.
+                    <h2 id=heading_id tabindex="-1" autofocus>{title}</h2>
                     <button class="icon-btn" aria-label="Close" on:click=move |_| open.set(false)>
                         <Svg icon=Icon::Close />
                     </button>

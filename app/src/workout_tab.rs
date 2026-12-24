@@ -2,6 +2,7 @@
 //! screen, with the Tag showing the set to do or the rest left) and the
 //! finish screen.
 
+use crate::body_map::share_map;
 use crate::coach::{Coach, Mode, configured};
 use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{self, Confetti, fmt_int, set_word};
@@ -22,6 +23,7 @@ use engine::log::{
 use engine::plates::{PLATES_KG, on_the_way, per_side};
 use engine::program::{PlannedExercise, Session, fmt_rest};
 use engine::progression::{Step, next_target};
+use engine::volume::{Volume, logged_volume, session_volume};
 use engine::warmup::{Move, minutes, warm_up};
 use leptos::{
     html::{Input, P},
@@ -39,6 +41,8 @@ pub struct Summary {
     sets: usize,
     volume_kg: f32,
     records: Vec<(String, f32)>,
+    /// Hard sets per muscle, for the map.
+    muscles: Volume,
     /// The set behind the biggest new record: exercise, kg and reps.
     best: Option<(String, f32, u8)>,
 }
@@ -221,10 +225,11 @@ fn SummaryCard(summary: Summary) -> impl IntoView {
 
     view! {
         <section class="summary fade-in" aria-live="polite">
-            <div class="tag">
+            <div class="tag mapped">
                 <h2>"Workout complete"</h2>
                 <p class="tag-num">{big}</p>
                 <p class="tag-sub">{sub}</p>
+                {share_map(&summary.muscles)}
             </div>
             {(!facts.is_empty()).then(|| view! { <p class="summary-line">{facts.join(" · ")}</p> })}
             {records}
@@ -268,6 +273,7 @@ fn SessionPicker() -> impl IntoView {
                             </p>
                             <p class="tag-sub">"Workout in progress"</p>
                         </div>
+                        <SetPips />
                         <button
                             class="primary wide"
                             on:click=move |_| {
@@ -407,6 +413,7 @@ fn SessionPicker() -> impl IntoView {
                                             <small>{ex.map(|e| e.primary.name())}</small>
                                         </span>
                                         <span class="muted">{preview_dose(pe, d, deload)}</span>
+                                        <Svg icon=Icon::ChevronRight />
                                     </button>
                                 </li>
                             }
@@ -445,9 +452,10 @@ fn SessionPicker() -> impl IntoView {
                     });
                     view! {
                         <section class="next">
-                            <div class="tag">
+                            <div class="tag mapped">
                                 <h2>{s.name.clone()}</h2>
                                 {tag}
+                                {share_map(&session_volume(s))}
                             </div>
                             <button class="primary wide" on:click=start>
                                 "Start workout"
@@ -749,6 +757,7 @@ pub fn ActiveWorkout() -> impl IntoView {
                 minutes: saved.minutes().unwrap_or(0),
                 sets: sets_done(saved),
                 volume_kg: volume_kg(saved),
+                muscles: logged_volume(std::slice::from_ref(saved), 0),
                 best: personal_records(history, saved)
                     .iter()
                     .max_by(|a, b| a.1.total_cmp(&b.1))
@@ -805,10 +814,7 @@ pub fn ActiveWorkout() -> impl IntoView {
                         format!("{done} of {total} sets")
                     }
                 >
-                    <span style:transform=move || {
-                        let (done, total) = progress.get();
-                        format!("scaleX({:.3})", if total == 0 { 0.0 } else { done as f64 / total as f64 })
-                    }></span>
+                    <SetPips />
                 </div>
             </div>
             {advice.map(|a| view! { <p class="advice">{a}</p> })}
@@ -844,6 +850,37 @@ pub fn ActiveWorkout() -> impl IntoView {
                 <ExerciseMenu />
             </Sheet>
         </main>
+    }
+}
+
+/// One pip a set, grouped by exercise, filled once the set is ticked.
+#[component]
+fn SetPips() -> impl IntoView {
+    let state = expect_context::<RwSignal<AppData>>();
+    let sets = Memo::new(move |_| {
+        state.with(|d| {
+            d.active.as_ref().map_or_else(Vec::new, |w| {
+                w.exercises
+                    .iter()
+                    .map(|e| e.sets.iter().map(|s| s.done).collect::<Vec<_>>())
+                    .collect()
+            })
+        })
+    });
+    move || {
+        let groups = sets
+            .get()
+            .into_iter()
+            .filter(|g| !g.is_empty())
+            .map(|g| {
+                let pips = g
+                    .iter()
+                    .map(|&done| view! { <i class:done=done></i> })
+                    .collect_view();
+                view! { <span style:flex-grow=g.len().to_string()>{pips}</span> }
+            })
+            .collect_view();
+        view! { <span class="pips" aria-hidden="true">{groups}</span> }
     }
 }
 
@@ -1075,7 +1112,13 @@ fn WorkoutTag(
 
     let resting = move || matches!(shows.get(), Shows::Rest(_));
     view! {
-        <section class="tag wk-tag" class:go=move || shows.get() == Shows::Go aria-label="Now">
+        <section
+            class="tag wk-tag"
+            class:go=move || shows.get() == Shows::Go
+            // The rest left, as a level behind the number that drains away.
+            style=move || format!("--left:{:.4}", timer.fraction())
+            aria-label="Now"
+        >
             <h2>{heading}</h2>
             <p class="tag-num" node_ref=num>
                 {big}
@@ -1734,6 +1777,13 @@ fn SetRow(
     let done = move || state.with(|d| get_set(d, ei, si).is_some_and(|s| s.done));
     let label = move || state.with(|d| set_label(d, ei, si));
     let kind = move || state.with(|d| get_set(d, ei, si).map(|s| s.kind).unwrap_or_default());
+    // The set to do next in this exercise stands out from the ones after it.
+    let up_next = Memo::new(move |_| {
+        state.with(|d| {
+            let e = d.active.as_ref().and_then(|w| w.exercises.get(ei));
+            e.and_then(|e| e.sets.iter().position(|s| !s.done)) == Some(si)
+        })
+    });
 
     // Tick a set: it needs reps first. Completing a set starts the rest timer.
     let tick = move |_| {
@@ -1849,6 +1899,7 @@ fn SetRow(
             <div
                 class="set"
                 class:done=done
+                class:now=up_next
                 class:sliding=move || drag.with_value(|d| d.is_some_and(|d| d.3))
                 style:transform=move || format!("translateX({}px)", offset.get())
                 on:pointerdown=on_down

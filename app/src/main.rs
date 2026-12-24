@@ -1,6 +1,7 @@
 //! Next Set: an offline-first PWA. The UI lives here; every training
 //! rule lives in the `engine` crate.
 
+mod body_map;
 mod coach;
 mod coach_tab;
 mod data_tab;
@@ -342,7 +343,11 @@ fn App() -> impl IntoView {
         <Show when=move || active.get()>
             <WorkoutBar />
         </Show>
-        <nav class="tabs" aria-label="Sections">
+        <nav
+            class="tabs"
+            aria-label="Sections"
+            style=move || format!("--tab:{}", tabs.iter().position(|(t, ..)| *t == tab.get()).unwrap_or(0))
+        >
             {tabs
                 .into_iter()
                 .map(|(t, label, icon)| {

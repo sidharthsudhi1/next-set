@@ -410,7 +410,12 @@ pub fn RestAlertsCard() -> impl IntoView {
                     .android
                     .then_some(" A quiet notification also shows your next set or rest for the whole workout.")}
             </p>
-            <p class="rest-status" class:bad=move || matches!(shows.get(), Shows::Blocked | Shows::Offline) role="status">
+            <p
+                class="rest-status"
+                class:on=move || shows.get() == Shows::On
+                class:bad=move || matches!(shows.get(), Shows::Blocked | Shows::Offline)
+                role="status"
+            >
                 {note}
             </p>
             <Show when=move || shows.get() == Shows::Off>
