@@ -29,7 +29,7 @@ You don't need the AI coach or any account to work on the app. The browser tests
 
 ## Check your work
 
-Run these from the top of the repository before you open a pull request:
+Run these from the top of the repository before you open a pull request. Run `rustup update stable` first, because the checks on GitHub use the newest stable Rust:
 
 ```sh
 cargo fmt --check

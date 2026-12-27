@@ -415,7 +415,7 @@ impl WorkoutLog {
     /// None without an end time, or when the clock went back in between.
     pub fn minutes(&self) -> Option<i64> {
         let ms = self.ended_ms - self.started_ms;
-        (self.ended_ms > 0 && ms >= 0).then(|| (ms + 30_000) / 60_000)
+        (self.ended_ms > 0 && ms >= 0).then_some((ms + 30_000) / 60_000)
     }
 
     pub fn finished(mut self) -> Option<Self> {
