@@ -299,7 +299,7 @@ The app switched to the agent once it met these targets. The final run was on 11
 
 This is a personal project, shared as is. Issues and pull requests are welcome, but there is no promise of support.
 
-Before you open a pull request, run the [tests](#tests). Pull requests run the rules and Worker tests and build the site, but not the browser tests, so run those on your machine.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the development rules and what to run before a pull request. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts fit together and the rules a change must not break.
 
 ## Credits
 

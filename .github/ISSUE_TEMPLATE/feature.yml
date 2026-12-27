@@ -1,0 +1,28 @@
+name: Feature or training rule
+description: Suggest something new, or a change to a rule
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      description: Describe when it comes up, at the gym or at home.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like the app to do?
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Research behind it
+      description: For a training rule, link the studies. Leave it empty otherwise.
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Would you build it?
+      options:
+        - label: I'd like to work on this myself

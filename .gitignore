@@ -9,7 +9,7 @@
 /worker/.wrangler
 # Local Worker secrets for `wrangler dev`
 .dev.vars
-# macOS, and local notes: README.md is the only published markdown
+# macOS, and local notes
 .DS_Store
 CLAUDE.md
 DESIGN.md
