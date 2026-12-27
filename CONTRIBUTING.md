@@ -44,7 +44,7 @@ If you changed `worker/`:
 cd worker && npm test
 ```
 
-If you changed anything the app shows or does:
+If you changed anything the app shows or does, run the browser tests. Pull requests don't run them for you:
 
 ```sh
 cd e2e && npm install && npx playwright install chromium webkit
