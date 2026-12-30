@@ -273,7 +273,7 @@ The agent is judged against the real model, not mocks. The evals need a deployed
 ```sh
 read -s NEXT_SET_CODE && export NEXT_SET_CODE   # your access code; read -s keeps it off the screen and out of shell history
 export AGENT_URL=https://<your-worker>.workers.dev/agent
-node eval/coach.mjs --agent --repeat 3     # 30 scenarios, each run 3 times
+node eval/coach.mjs --agent --repeat 3     # 32 scenarios, each run 3 times
 node eval/coach.mjs --router --repeat 3    # 48 labelled messages: does each reach the right intent?
 node eval/coach.mjs --checker --repeat 3   # 36 labelled drafts: are the bad ones caught and the good ones passed?
 ```

@@ -55,6 +55,8 @@ People's training history lives only on their phone, in old copies and in backup
 - `DATA_VERSION` stays the same. The app refuses a backup with any other version, so raising it needs a migration, agreed in an issue first.
 - Prefer working a value out from the log over storing it.
 
+Stored weights are always kilograms and stored lengths centimetres. `engine/src/units.rs` converts; only the rules, the screens and the coach's text use the athlete's unit.
+
 ### 7. Two phones still merge
 
 `merge` in `engine/src/memory.rs` combines two copies of the data. Workouts, body entries, notes and chat are matched one by one. Settings, plan and the workout in progress come from the copy changed last. A new field in `AppData` needs a decision:
@@ -80,6 +82,7 @@ API keys and the access code are Worker secrets. They never go in the app, the r
 | How the week is built | `engine/src/program.rs`, checked by `program/invariants.rs` |
 | The next weight and reps | `engine/src/progression.rs` |
 | Warm-ups and plates | `engine/src/warmup.rs`, `plates.rs` |
+| Kilograms and pounds | `engine/src/units.rs` |
 | Stored data and backup files | `engine/src/data.rs` |
 | Merging two phones | `engine/src/memory.rs` |
 | Changes the coach can propose | `engine/src/change.rs`, `review.rs` |

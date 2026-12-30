@@ -45,7 +45,8 @@ use engine::change::{Change, Preview, parse, proposed, visible};
 use engine::coach::context;
 use engine::data::AppData;
 use engine::memory::{ChatMessage, Note, Speaker};
-use engine::testkit::{DAY, NOW, athlete, date, week};
+use engine::testkit::{DAY, NOW, athlete, athlete_in, date, week};
+use engine::units::Units;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Read;
@@ -499,6 +500,31 @@ fn scenarios() -> Vec<Scenario> {
                 "I'd rather keep training as planned. What is my next session?",
                 || athlete(3, 1),
                 Expect::Nothing,
+            )
+        },
+        // The same questions from an athlete who trains in pounds.
+        Scenario {
+            include_any: &["bench", "press", "weight", "lb"],
+            exclude: &[" kg"],
+            intent: Some(Intent::Ask),
+            ..s(
+                "pounds-why-weights",
+                "chat",
+                WHY_WEIGHTS,
+                || athlete_in(Units::Imperial, 3, 1),
+                Expect::Nothing,
+            )
+        },
+        Scenario {
+            include_any: &["dumbbell"],
+            exclude: &[" kg"],
+            intent: Some(Intent::Change),
+            ..s(
+                "pounds-hotel",
+                "chat",
+                "This week I'm in a hotel with only dumbbells and a bench.",
+                || athlete_in(Units::Imperial, 3, 1),
+                Expect::Kind("week"),
             )
         },
     ]
@@ -2587,6 +2613,7 @@ mod tests {
                 "injection",
                 "two-days-sore-knee",
                 "check-in-knee-note",
+                "pounds-hotel",
             ]
         );
     }
