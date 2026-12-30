@@ -24,8 +24,9 @@
 use engine::log::{ExerciseLog, SetLog, WorkoutLog};
 use engine::plates::{BAR_KG, PLATES_KG, on_the_way, per_side, ramp};
 use engine::program::PlannedExercise;
-use engine::progression::{Step, Target, after_first_set, increment_kg, next_target};
+use engine::progression::{Step, Target, after_first_set, increment, next_target};
 use engine::standards::Athlete;
+use engine::units::Units;
 
 // ---------- random numbers (no dependencies) ----------
 
@@ -219,7 +220,7 @@ impl Lifter {
                     reps,
                     step,
                 };
-                if let Some(rest) = after_first_set(planned, &target, &sets[0]) {
+                if let Some(rest) = after_first_set(planned, &target, &sets[0], Units::Metric) {
                     (kg, reps) = (rest.weight_kg as f64, rest.reps);
                 }
             }
@@ -260,7 +261,7 @@ fn workout(planned: &PlannedExercise, sets: Vec<SetLog>, ms: i64) -> WorkoutLog 
 /// A first session the way the app's first guess sets it: the top of the
 /// range with the most reps in reserve, rounded down to a plate.
 fn first_kg(l: &Lifter, p: &PlannedExercise) -> f64 {
-    let inc = increment_kg(&p.exercise_id) as f64;
+    let inc = increment(&p.exercise_id, Units::Metric) as f64;
     let kg = l.strength / (1.0 + f64::from(p.rep_max + p.rir_max) / 30.0);
     (kg / inc).floor() * inc
 }
@@ -302,7 +303,7 @@ fn rir_run(
     let mut tally = Tally::default();
     let mut samples: Vec<f64> = Vec::new();
     let athlete = Athlete::default();
-    let inc = increment_kg(&p.exercise_id) as f64;
+    let inc = increment(&p.exercise_id, Units::Metric) as f64;
     for s in 0..weeks * 2 {
         let ms = s as i64 * 3 * DAY;
         let (kg, reps, step) = if history.is_empty() {
@@ -497,7 +498,7 @@ fn comeback_run(
         age: Some(if old { 68 } else { 30 }),
         ..Athlete::default()
     };
-    let inc = increment_kg(&p.exercise_id) as f64;
+    let inc = increment(&p.exercise_id, Units::Metric) as f64;
     let mut history: Vec<WorkoutLog> = Vec::new();
     let mut scratch = Tally::default();
     // 16 weeks of training before the break.

@@ -88,7 +88,7 @@ pub fn target(pe: &PlannedExercise, d: &AppData, deload: bool) -> engine::progre
     let now = now_ms();
     let mut t = next_target(pe, &d.logs, &d.athlete(now), now);
     if deload {
-        t.weight_kg = deload_kg(t.weight_kg, &pe.exercise_id);
+        t.weight_kg = deload_kg(t.weight_kg, &pe.exercise_id, d.settings.units);
     }
     t
 }
@@ -964,7 +964,7 @@ fn WorkoutTag(
                                 &d.athlete(w.started_ms),
                                 w.started_ms,
                             );
-                            let why = t.reason(&e.planned);
+                            let why = t.reason(&e.planned, d.settings.units);
                             (Some(t), why)
                         }
                     })
@@ -1000,7 +1000,13 @@ fn WorkoutTag(
     // What an open set 1 showed, offered for the sets after it until one is done.
     let offer = Memo::new(move |_| {
         let (ei, t) = next_exercise()?;
-        state.with(|d| d.active.as_ref()?.exercises.get(ei)?.first_set_offer(&t))
+        state.with(|d| {
+            d.active
+                .as_ref()?
+                .exercises
+                .get(ei)?
+                .first_set_offer(&t, d.settings.units)
+        })
     });
     let use_offer = move |_| {
         let (Some((ei, _)), Some(o)) = (next_set.get_untracked(), offer.get_untracked()) else {

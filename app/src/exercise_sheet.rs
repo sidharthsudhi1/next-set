@@ -193,7 +193,7 @@ fn plan_part(pe: &PlannedExercise, d: &AppData) -> impl IntoView + use<> {
             <p class="plan-dose">{dose}</p>
             <p class="plan-next">
                 {goal.map(|g| view! { <strong>{g}</strong> " " })}
-                {t.reason(&pe)}
+                {t.reason(&pe, d.settings.units)}
             </p>
             {deload.then(|| view! { <p class="muted">"Deload week: half the sets and about 10% lighter."</p> })}
         </section>

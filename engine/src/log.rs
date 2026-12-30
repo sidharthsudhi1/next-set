@@ -115,13 +115,13 @@ impl ExerciseLog {
     /// After an open set 1 well off `target` (`after_first_set`): the weight
     /// for the working sets still to do. None once one of them is done, or
     /// when they all have that weight.
-    pub fn first_set_offer(&self, target: &Target) -> Option<Offer> {
+    pub fn first_set_offer(&self, target: &Target, units: Units) -> Option<Offer> {
         let i = self.set_1()?;
         let first = &self.sets[i];
         if !first.done {
             return None;
         }
-        let t = after_first_set(&self.planned, target, first)?;
+        let t = after_first_set(&self.planned, target, first, units)?;
         let rest: Vec<&SetLog> = self.sets[i + 1..]
             .iter()
             .filter(|s| s.kind.is_normal())
@@ -299,7 +299,7 @@ impl WorkoutLog {
                 let mut sets = fresh_sets(&planned, history, athlete, planned.sets, now_ms);
                 if deload {
                     for s in &mut sets {
-                        s.weight_kg = deload_kg(s.weight_kg, &pe.exercise_id);
+                        s.weight_kg = deload_kg(s.weight_kg, &pe.exercise_id, athlete.units);
                     }
                 }
                 ExerciseLog {
@@ -1045,10 +1045,10 @@ mod tests {
     #[test]
     fn set_1_well_off_the_target_offers_a_weight_for_the_rest() {
         let (mut e, t) = back_on_bench();
-        assert_eq!(e.first_set_offer(&t), None);
+        assert_eq!(e.first_set_offer(&t, Units::Metric), None);
         log_set_1(&mut e, 0, 5);
         assert_eq!(
-            e.first_set_offer(&t),
+            e.first_set_offer(&t, Units::Metric),
             Some(Offer {
                 weight_kg: 67.5,
                 why: "Set 1: 3 reps short of the target.".into()
@@ -1056,20 +1056,20 @@ mod tests {
         );
         log_set_1(&mut e, 0, 12);
         assert_eq!(
-            e.first_set_offer(&t),
+            e.first_set_offer(&t, Units::Metric),
             Some(Offer {
                 weight_kg: 72.5,
                 why: "Set 1: 4 reps past the target.".into()
             })
         );
         log_set_1(&mut e, 0, 6);
-        assert_eq!(e.first_set_offer(&t), None);
+        assert_eq!(e.first_set_offer(&t, Units::Metric), None);
         let usual = Target {
             step: Step::AddReps,
             ..t
         };
         log_set_1(&mut e, 0, 5);
-        assert_eq!(e.first_set_offer(&usual), None);
+        assert_eq!(e.first_set_offer(&usual, Units::Metric), None);
     }
 
     #[test]
@@ -1086,12 +1086,12 @@ mod tests {
         // Set 1 stays as lifted, and a drop set keeps its own weight.
         assert_eq!(kg, [70.0, 67.5, 67.5, 50.0]);
         assert!(e.sets.iter().all(|s| s.kind != SetKind::Warmup));
-        assert_eq!(e.first_set_offer(&t), None);
+        assert_eq!(e.first_set_offer(&t, Units::Metric), None);
 
         let (mut e, t) = back_on_bench();
         log_set_1(&mut e, 0, 5);
         log_set_1(&mut e, 1, 8);
-        assert_eq!(e.first_set_offer(&t), None);
+        assert_eq!(e.first_set_offer(&t, Units::Metric), None);
     }
 
     #[test]

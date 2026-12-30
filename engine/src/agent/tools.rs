@@ -193,7 +193,7 @@ fn exercise_history(
                     format!(
                         "Next time in {}: {}",
                         s.name,
-                        next_target(pe, &d.logs, athlete, now_ms).describe(pe)
+                        next_target(pe, &d.logs, athlete, now_ms).describe(pe, athlete.units)
                     )
                 })
         })

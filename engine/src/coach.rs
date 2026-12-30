@@ -86,7 +86,7 @@ fn session_lines(
 ) {
     let _ = writeln!(out, "{}{label}:", session.name);
     for pe in &session.exercises {
-        let target = next_target(pe, &d.logs, athlete, now_ms).describe(pe);
+        let target = next_target(pe, &d.logs, athlete, now_ms).describe(pe, athlete.units);
         let _ = writeln!(out, "- {}: {} [{target}]", name(&pe.exercise_id), dose(pe));
     }
 }

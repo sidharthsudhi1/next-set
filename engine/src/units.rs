@@ -112,6 +112,32 @@ impl Units {
         }
     }
 
+    /// Whether a stored weight is a step of this unit's grid: 0.25 kg or
+    /// 0.5 lb. Exact, so a weight typed in the other unit doesn't count.
+    fn makes(self, kg: f32) -> bool {
+        let per_unit = match self {
+            Units::Metric => 4.0,
+            Units::Imperial => 2.0,
+        };
+        self.to_kg((self.from_kg(kg) * per_unit).round() / per_unit) == kg
+    }
+
+    /// A logged weight in this unit, for setting a target. One logged in the
+    /// other unit, before a switch, counts as the nearest the exercise can
+    /// load: 60 kg is 130 lb, not 132.3. `step` is in this unit.
+    pub fn loadable(self, kg: f32, step: f32) -> f32 {
+        let other = match self {
+            Units::Metric => Units::Imperial,
+            Units::Imperial => Units::Metric,
+        };
+        let weight = self.from_kg(kg);
+        if kg > 0.0 && other.makes(kg) && !self.makes(kg) {
+            ((weight / step).round() * step).max(step)
+        } else {
+            weight
+        }
+    }
+
     /// The number for a stored weight: "62.5", or "132.3" in pounds.
     pub fn fmt(self, kg: f32) -> String {
         match self {
