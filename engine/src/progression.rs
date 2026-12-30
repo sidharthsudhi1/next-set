@@ -108,6 +108,15 @@ fn lightest_kg(ex: &Exercise) -> f32 {
     }
 }
 
+/// The lightest a cut from `kg` may go: the empty bar, or one step. A bar
+/// that was lighter than 20 kg already can still come down.
+pub(crate) fn lightest_from(exercise_id: &str, kg: f32) -> f32 {
+    match exercise(exercise_id).map(lightest_kg) {
+        Some(lightest) if kg >= lightest => lightest,
+        _ => increment_kg(exercise_id),
+    }
+}
+
 /// Each loaded lift in the history with how many times its standard the
 /// athlete lifts: the best working set of its latest workout, deloads left
 /// out. Reps in reserve not noted count as none, to stay on the safe side.
@@ -315,6 +324,7 @@ pub fn next_target(
     }
 
     let inc = increment_kg(&planned.exercise_id);
+    let lightest = lightest_from(&planned.exercise_id, weight);
     let off_ms = last_trained_ms(history, &planned.exercise_id).map_or(0, |ms| now_ms - ms);
     let comeback = (off_ms >= 14 * DAY_MS).then(|| {
         // Back after a break: the last weight again, and after 4 weeks lighter
@@ -333,7 +343,10 @@ pub fn next_target(
         let kg = if cut > 0.0 {
             // Down to a plate to err light, but never past the 35% cap.
             let floor = ((weight * (1.0 - cut)) / inc).floor() * inc;
-            floor.max((weight * 0.65 / inc).ceil() * inc).min(weight)
+            floor
+                .max((weight * 0.65 / inc).ceil() * inc)
+                .max(lightest)
+                .min(weight)
         } else {
             weight
         };
@@ -374,10 +387,10 @@ pub fn next_target(
             let (before_kg, before) = top_sets(before);
             short(&before) && before_kg == weight
         });
-        if twice {
-            // About 10% lighter, to the nearest weight the equipment can make.
-            let lighter = ((weight * 0.9) / inc).round() * inc;
-            (lighter.max(inc), planned.rep_min, Step::Reduce)
+        // About 10% lighter, to the nearest weight the equipment can make.
+        let lighter = (((weight * 0.9) / inc).round() * inc).max(lightest);
+        if twice && lighter < weight {
+            (lighter, planned.rep_min, Step::Reduce)
         } else {
             (weight, planned.rep_min, Step::Repeat)
         }
@@ -432,8 +445,13 @@ pub fn after_first_set(
     let weight_kg = if heavier {
         (((kg * 1.05) / inc).round() * inc).max(kg + inc)
     } else {
-        (((kg * 0.95) / inc).round() * inc).min(kg - inc).max(inc)
+        (((kg * 0.95) / inc).round() * inc)
+            .min(kg - inc)
+            .max(lightest_from(&planned.exercise_id, kg))
     };
+    if !heavier && weight_kg >= kg {
+        return None;
+    }
     Some(Target {
         weight_kg,
         reps: target.reps,
@@ -1313,6 +1331,45 @@ mod tests {
         weeks: 10,
         lighter_pct: 13,
     };
+
+    #[test]
+    fn short_twice_with_the_empty_bar_keeps_the_bar() {
+        let short = session("bench-press", &[(20.0, 4, Some(0)); 3]);
+        let t = target(&[short.clone(), short]);
+        // Nothing lighter to load, so it doesn't claim to be lighter.
+        assert_eq!((t.weight_kg, t.reps, t.step), (20.0, 6, Step::Repeat));
+    }
+
+    #[test]
+    fn a_break_never_takes_a_barbell_lift_under_the_bar() {
+        let h = [at(0, session("bench-press", &[(22.5, 8, Some(2)); 3]))];
+        let t = on_day(140, &h, &Athlete::default());
+        assert_eq!(t.weight_kg, 20.0);
+        let h = [at(0, session("bench-press", &[(20.0, 8, Some(2)); 3]))];
+        let t = on_day(140, &h, &Athlete::default());
+        assert_eq!(
+            t.reason(&planned("bench-press")),
+            "First time in 20 weeks: the same as last time, to see where you are."
+        );
+    }
+
+    #[test]
+    fn a_short_first_set_with_the_empty_bar_offers_nothing_lighter() {
+        let p = planned("bench-press");
+        assert_eq!(after_first_set(&p, &on(BACK, 20.0), &set_1(20.0, 4)), None);
+    }
+
+    #[test]
+    fn a_bar_lighter_than_20_kg_still_comes_down() {
+        let short = session("barbell-curl", &[(15.0, 4, Some(0)); 3]);
+        let t = next_target(
+            &planned("barbell-curl"),
+            &[short.clone(), short],
+            &Athlete::default(),
+            0,
+        );
+        assert_eq!((t.weight_kg, t.step), (12.5, Step::Reduce));
+    }
 
     #[test]
     fn set_1_is_open_only_after_a_break_or_on_a_climb() {
