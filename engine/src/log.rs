@@ -583,10 +583,10 @@ pub fn fmt_kg(kg: f32) -> String {
     }
 }
 
-/// "60 kg × 8", or "12 reps" for bodyweight sets.
-pub fn fmt_set(set: &SetLog) -> String {
+/// "60 kg × 8" or "135 lb × 8", or "12 reps" for bodyweight sets.
+pub fn fmt_set(set: &SetLog, units: Units) -> String {
     if set.weight_kg > 0.0 {
-        format!("{} kg × {}", fmt_kg(set.weight_kg), set.reps)
+        format!("{} × {}", units.text(set.weight_kg), set.reps)
     } else {
         format!("{} reps", set.reps)
     }
@@ -1098,8 +1098,10 @@ mod tests {
     fn formats_weights_and_sets() {
         assert_eq!(fmt_kg(60.0), "60");
         assert_eq!(fmt_kg(62.5), "62.5");
-        assert_eq!(fmt_set(&set(60.0, 8, None)), "60 kg × 8");
-        assert_eq!(fmt_set(&set(0.0, 12, None)), "12 reps");
+        assert_eq!(fmt_set(&set(60.0, 8, None), Units::Metric), "60 kg × 8");
+        assert_eq!(fmt_set(&set(0.0, 12, None), Units::Metric), "12 reps");
+        let lb = set(Units::Imperial.to_kg(135.0), 8, None);
+        assert_eq!(fmt_set(&lb, Units::Imperial), "135 lb × 8");
     }
 
     #[test]

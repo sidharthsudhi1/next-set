@@ -161,7 +161,12 @@ fn exercise_history(
                 .exercises
                 .iter()
                 .filter(|e| e.planned.exercise_id == ex.id)
-                .flat_map(|e| e.sets.iter().filter(|s| s.done && s.counts()).map(set_text))
+                .flat_map(|e| {
+                    e.sets
+                        .iter()
+                        .filter(|s| s.done && s.counts())
+                        .map(|s| set_text(s, athlete.units))
+                })
                 .collect();
             (!sets.is_empty()).then(|| {
                 format!(
