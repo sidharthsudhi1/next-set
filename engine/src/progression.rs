@@ -629,6 +629,7 @@ mod tests {
             bodyweight_kg: Some(bodyweight_kg),
             sex: Some(Sex::Male),
             age,
+            ..Athlete::default()
         }
     }
 
@@ -1028,6 +1029,7 @@ mod tests {
             bodyweight_kg: Some(50.0),
             sex: Some(Sex::Female),
             age: Some(30),
+            ..Athlete::default()
         };
         // The empty bar is the lightest barbell lift.
         assert_eq!(

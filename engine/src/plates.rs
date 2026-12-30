@@ -7,6 +7,10 @@ pub const PLATES_KG: [f32; 7] = [25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25];
 /// What the empty bar weighs.
 pub const BAR_KG: f32 = 20.0;
 
+/// The same in a gym with pounds.
+pub const PLATES_LB: [f32; 6] = [45.0, 35.0, 25.0, 10.0, 5.0, 2.5];
+pub const BAR_LB: f32 = 45.0;
+
 /// The ramp's steps after the bar: share of the working weight, and reps.
 const STEPS: [(f32, u8); 3] = [(0.5, 5), (0.7, 3), (0.85, 2)];
 

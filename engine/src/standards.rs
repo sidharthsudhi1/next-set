@@ -14,6 +14,7 @@
 //! Source: strengthlevel.com/strength-standards, kg tables, read 2026-12-17.
 //! The Dumbbell Hip Thrust has no table there, so it has no row.
 
+use crate::units::Units;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +41,8 @@ pub struct Athlete {
     pub bodyweight_kg: Option<f32>,
     pub sex: Option<Sex>,
     pub age: Option<u8>,
+    /// The unit targets are planned in.
+    pub units: Units,
 }
 
 /// Beginner one-rep max in kg: men at 60 and 100 kg bodyweight, women at

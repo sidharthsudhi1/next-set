@@ -257,6 +257,7 @@ impl AppData {
                 .born
                 .and_then(|born| u8::try_from(year - i64::from(born)).ok())
                 .filter(|age| (1..=120).contains(age)),
+            units: self.settings.units,
         }
     }
 
@@ -301,6 +302,7 @@ mod tests {
     use super::*;
     use crate::program::generate;
     use crate::standards::{Athlete, Sex};
+    use crate::units::Units;
 
     fn with_plan() -> AppData {
         let settings = Settings::default();
@@ -600,6 +602,7 @@ mod tests {
                 bodyweight_kg: Some(68.0),
                 sex: Some(Sex::Female),
                 age: Some(36),
+                units: Units::Metric,
             }
         );
         // A birth year that can't be right gives no age.
@@ -636,5 +639,18 @@ mod tests {
         let working = || bench.sets.iter().filter(|s| s.counts());
         assert!(working().all(|s| s.weight_kg == 37.5), "{bench:?}");
         assert!(working().all(|s| s.reps == bench.planned.rep_max));
+    }
+
+    #[test]
+    fn units_are_left_out_when_metric() {
+        let mut d = AppData::default();
+        assert!(!d.to_json().contains("units"));
+        assert_eq!(
+            AppData::from_json(&d.to_json()).unwrap().settings.units,
+            Units::Metric
+        );
+        d.settings.units = Units::Imperial;
+        let back = AppData::from_json(&d.to_json()).unwrap();
+        assert_eq!(back.athlete(0).units, Units::Imperial);
     }
 }

@@ -358,6 +358,7 @@ mod tests {
     use super::*;
     use crate::log::WorkoutLog;
     use crate::program::{Goal, Settings};
+    use crate::units::Units;
 
     const DAY: i64 = 24 * 60 * 60 * 1000;
 
@@ -494,6 +495,22 @@ mod tests {
         assert_eq!(m.settings.days, Settings::default().days);
         assert_eq!(m.updated_ms, 50);
         assert_eq!(merge(&b, &a, 100).settings.goal, Goal::Strength);
+    }
+
+    #[test]
+    fn units_come_from_the_copy_changed_last() {
+        let mut a = AppData::default();
+        a.settings.units = Units::Imperial;
+        a.updated_ms = 50;
+        let b = AppData {
+            updated_ms: 40,
+            ..AppData::default()
+        };
+        assert_eq!(merge(&a, &b, 100).settings.units, Units::Imperial);
+        assert_eq!(merge(&b, &a, 100).settings.units, Units::Imperial);
+        a.updated_ms = 30;
+        assert_eq!(merge(&a, &b, 100).settings.units, Units::Metric);
+        assert_eq!(merge(&b, &a, 100).settings.units, Units::Metric);
     }
 
     #[test]

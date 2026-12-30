@@ -21,5 +21,6 @@ pub mod review;
 pub mod standards;
 pub mod testkit;
 pub mod trends;
+pub mod units;
 pub mod volume;
 pub mod warmup;
