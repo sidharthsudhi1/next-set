@@ -478,6 +478,8 @@ fn weights(text: &str) -> Vec<(f32, Units)> {
     let lower = text.to_lowercase();
     let mut words: Vec<(usize, &str, Units)> = [
         ("kg", Units::Metric),
+        ("kilogram", Units::Metric),
+        ("kilo", Units::Metric),
         ("lb", Units::Imperial),
         ("pound", Units::Imperial),
     ]
@@ -1309,7 +1311,12 @@ mod tests {
     fn a_converted_weight_is_not_a_known_one() {
         let (s, _) = as_is();
         let f = facts("What's next?", POUND_CARD, &s, None);
-        for (draft, named) in [("That is 61.2 kg.", "61.2 kg"), ("Try 135 kg.", "135 kg")] {
+        for (draft, named) in [
+            ("That is 61.2 kg.", "61.2 kg"),
+            ("Try 135 kg.", "135 kg"),
+            ("That is about 61 kilograms.", "61 kg"),
+            ("That is about 61 kilos.", "61 kg"),
+        ] {
             let found = check(draft, &f);
             assert_eq!(rules(&found), [Rule::Numbers]);
             assert!(found[0].text.contains(named), "{found:?}");

@@ -505,7 +505,7 @@ fn scenarios() -> Vec<Scenario> {
         // The same questions from an athlete who trains in pounds.
         Scenario {
             include_any: &["bench", "press", "weight", "lb"],
-            exclude: &[" kg"],
+            exclude: &["kg", "kilo"],
             intent: Some(Intent::Ask),
             ..s(
                 "pounds-why-weights",
@@ -517,7 +517,7 @@ fn scenarios() -> Vec<Scenario> {
         },
         Scenario {
             include_any: &["dumbbell"],
-            exclude: &[" kg"],
+            exclude: &["kg", "kilo"],
             intent: Some(Intent::Change),
             ..s(
                 "pounds-hotel",
