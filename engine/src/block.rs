@@ -5,7 +5,7 @@
 //! lighter and stop further from failure (Rogerson et al. 2024).
 
 use crate::program::PlannedExercise;
-use crate::progression::increment_kg;
+use crate::progression::{increment_kg, lightest_from};
 
 /// Block lengths on offer, deload week included.
 pub const BLOCK_WEEKS: [u8; 5] = [4, 5, 6, 7, 8];
@@ -29,10 +29,13 @@ pub fn deload_dose(pe: &PlannedExercise) -> PlannedExercise {
     }
 }
 
-/// The deload weight: about 10% lighter, rounded down to a load that exists.
+/// The deload weight: about 10% lighter, rounded down to a load that exists,
+/// and never under the empty bar or the lightest step.
 pub fn deload_kg(kg: f32, exercise_id: &str) -> f32 {
     let step = increment_kg(exercise_id);
-    ((kg * DELOAD_LOAD) / step).floor() * step
+    (((kg * DELOAD_LOAD) / step).floor() * step)
+        .max(lightest_from(exercise_id, kg))
+        .min(kg)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +92,18 @@ mod tests {
                 (2, false)
             ]
         );
+    }
+
+    #[test]
+    fn a_deload_stays_on_a_load_that_exists() {
+        assert_eq!(deload_kg(60.0, "bench-press"), 52.5);
+        // Never under the empty bar, unless the bar was lighter already.
+        assert_eq!(deload_kg(20.0, "bench-press"), 20.0);
+        assert_eq!(deload_kg(22.5, "bench-press"), 20.0);
+        assert_eq!(deload_kg(15.0, "barbell-curl"), 12.5);
+        // The lightest dumbbell stays: 0 would read as bodyweight.
+        assert_eq!(deload_kg(2.0, "db-curl"), 2.0);
+        assert_eq!(deload_kg(0.0, "push-up"), 0.0);
     }
 
     #[test]
