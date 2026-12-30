@@ -20,7 +20,7 @@ use engine::log::{
     Feel, Readiness, SetKind, SetLog, WorkoutLog, e1rm, fmt_kg, last_sets, personal_records,
     sets_done, volume_kg,
 };
-use engine::plates::{PLATES_KG, on_the_way, per_side};
+use engine::plates::{BAR_KG, PLATES_KG, on_the_way, per_side};
 use engine::program::{PlannedExercise, Session, fmt_rest};
 use engine::progression::{Step, next_target};
 use engine::volume::{Volume, logged_volume, session_volume};
@@ -1724,8 +1724,8 @@ fn SetRow(
             // After warm-ups, the plates already on the bar stay on.
             let ramped = e.sets.iter().any(|s| !s.counts());
             let side = match e.sets.iter().find(|s| s.counts()) {
-                Some(work) if ramped => on_the_way(kg, work.weight_kg, &PLATES_KG)?,
-                _ => per_side(kg, &PLATES_KG)?,
+                Some(work) if ramped => on_the_way(kg, work.weight_kg, BAR_KG, &PLATES_KG)?,
+                _ => per_side(kg, BAR_KG, &PLATES_KG)?,
             };
             Some(if side.is_empty() {
                 "Empty bar".to_string()

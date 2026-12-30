@@ -22,7 +22,7 @@
 //!   say about one rep fewer than they really have (Halperin et al. 2022).
 
 use engine::log::{ExerciseLog, SetLog, WorkoutLog};
-use engine::plates::{PLATES_KG, on_the_way, per_side, ramp};
+use engine::plates::{BAR_KG, PLATES_KG, on_the_way, per_side, ramp};
 use engine::program::PlannedExercise;
 use engine::progression::{Step, Target, after_first_set, increment_kg, next_target};
 use engine::standards::Athlete;
@@ -897,7 +897,7 @@ fn share(reps: u8) -> f64 {
 /// moved with the engine's ramp, and how far the engine's steps are from
 /// their shares (points).
 fn ramp_stats(plates: &[f32]) -> (f64, f64, f64) {
-    let side = |kg: f64| per_side(kg as f32, plates).unwrap_or_default();
+    let side = |kg: f64| per_side(kg as f32, BAR_KG, plates).unwrap_or_default();
     let (mut greedy, mut added, mut miss) = (Vec::new(), Vec::new(), Vec::new());
     let mut w = 60.0;
     while w <= 200.0 {
@@ -917,13 +917,13 @@ fn ramp_stats(plates: &[f32]) -> (f64, f64, f64) {
         // The engine's ramp, from the bar.
         let mut prev = Vec::new();
         let mut m = 0;
-        for (kg, reps) in ramp(w as f32, plates).into_iter().skip(1) {
-            let s = on_the_way(kg, w as f32, plates).unwrap_or_default();
+        for (kg, reps) in ramp(w as f32, BAR_KG, plates).into_iter().skip(1) {
+            let s = on_the_way(kg, w as f32, BAR_KG, plates).unwrap_or_default();
             m += moves(&prev, &s);
             prev = s;
             miss.push((f64::from(kg) / w - share(reps)).abs() * 100.0);
         }
-        let work = on_the_way(w as f32, w as f32, plates).unwrap_or_default();
+        let work = on_the_way(w as f32, w as f32, BAR_KG, plates).unwrap_or_default();
         added.push((m + moves(&prev, &work)) as f64);
         w += 2.5;
     }
