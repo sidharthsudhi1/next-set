@@ -126,13 +126,22 @@ impl Units {
     /// other unit, before a switch, counts as the nearest the exercise can
     /// load: 60 kg is 130 lb, not 132.3. `step` is in this unit.
     pub fn loadable(self, kg: f32, step: f32) -> f32 {
+        self.on_steps(kg, step, f32::round)
+    }
+
+    /// The same, but never heavier than what was lifted.
+    pub fn loadable_down(self, kg: f32, step: f32) -> f32 {
+        self.on_steps(kg, step, f32::floor)
+    }
+
+    fn on_steps(self, kg: f32, step: f32, to_whole: fn(f32) -> f32) -> f32 {
         let other = match self {
             Units::Metric => Units::Imperial,
             Units::Imperial => Units::Metric,
         };
         let weight = self.from_kg(kg);
         if kg > 0.0 && other.makes(kg) && !self.makes(kg) {
-            ((weight / step).round() * step).max(step)
+            (to_whole(weight / step) * step).max(step)
         } else {
             weight
         }

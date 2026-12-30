@@ -204,6 +204,8 @@ fn first_guess(
 /// their gym can load it (`Units::loadable`).
 struct Done {
     weight: f32,
+    /// As lifted, in kilograms.
+    kg: f32,
     reps: u8,
     rir: Option<u8>,
 }
@@ -214,6 +216,7 @@ fn working(sets: &[SetLog], step: f32, units: Units) -> Vec<Done> {
         .filter(|s| s.working())
         .map(|s| Done {
             weight: units.loadable(s.weight_kg, step),
+            kg: s.weight_kg,
             reps: s.reps,
             rir: s.rir,
         })
@@ -406,7 +409,12 @@ pub fn next_target(
         if twice && lighter < weight {
             (lighter, planned.rep_min, Step::Reduce)
         } else {
-            (weight, planned.rep_min, Step::Repeat)
+            // Missed in the other unit, before a switch: rounding must not
+            // make it heavier, except up to the bar.
+            let again = units
+                .loadable_down(last[0].kg, inc)
+                .max(lightest.min(weight));
+            (again, planned.rep_min, Step::Repeat)
         }
     } else if weight < best && spare && last.iter().all(|s| s.reps >= planned.rep_min) {
         // Back toward a weight lifted before: about 5% a session, never
@@ -1544,6 +1552,33 @@ mod tests {
     }
 
     #[test]
+    fn a_missed_lift_never_goes_up_after_switching() {
+        let missed = |id, kg| session(id, &[(kg, 5, Some(0)); 3]);
+        let repeats = [
+            ("db-curl", 8.0, 15.0),
+            ("cable-pushdown", 3.75, 5.0),
+            ("bench-press", 62.5, 135.0),
+            // Nothing is lighter than the bar.
+            ("bench-press", 20.0, 45.0),
+        ];
+        for (id, kg, pounds) in repeats {
+            assert_eq!(
+                next(id, &[missed(id, kg)], &in_pounds()),
+                (pounds, 6, Step::Repeat)
+            );
+        }
+        let twice = |id, kg| next(id, &[missed(id, kg), missed(id, kg)], &in_pounds());
+        assert_eq!(twice("db-curl", 8.0), (15.0, 6, Step::Repeat));
+        assert_eq!(twice("bench-press", 62.5), (125.0, 6, Step::Reduce));
+        // The other way: 20 lb is 9.1 kg.
+        let h = [missed("db-curl", lb(20.0))];
+        assert_eq!(next("db-curl", &h, &Athlete::default()).0, 8.0);
+        // With no switch, a weight under the usual lightest stays.
+        let h = [missed("db-curl", 1.0)];
+        assert_eq!(next("db-curl", &h, &Athlete::default()).0, 1.0);
+    }
+
+    #[test]
     fn a_pound_lift_after_switching() {
         let h = [session("bench-press", &[(lb(135.0), 8, Some(2)); 3])];
         assert_eq!(
@@ -1619,6 +1654,13 @@ mod tests {
                             assert!(
                                 weight > 0.0 && weight % 5.0 == 0.0,
                                 "{}: {kg} kg × {reps} @ {rir}, {days} days: {weight} lb",
+                                ex.id
+                            );
+                            let lifted = Units::Imperial.from_kg(kg);
+                            assert!(
+                                reps >= p.rep_min
+                                    || weight <= lifted.max(lightest(ex, Units::Imperial)),
+                                "{}: missed {lifted} lb, now {weight} lb",
                                 ex.id
                             );
                         }
