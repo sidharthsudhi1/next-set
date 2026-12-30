@@ -193,7 +193,7 @@ fn plan_part(pe: &PlannedExercise, d: &AppData) -> impl IntoView + use<> {
             <p class="plan-dose">{dose}</p>
             <p class="plan-next">
                 {goal.map(|g| view! { <strong>{g}</strong> " " })}
-                {t.reason(&pe)}
+                {t.reason(&pe, d.settings.units)}
             </p>
             {deload.then(|| view! { <p class="muted">"Deload week: half the sets and about 10% lighter."</p> })}
         </section>
@@ -209,8 +209,8 @@ fn history_part(id: &str, d: &AppData, see_progress: bool) -> Option<impl IntoVi
     let entries = exercise_history(&d.logs, id);
     let last = entries.last()?;
     let set = match last.best.rir {
-        Some(r) => format!("{} @ RIR {r}", fmt_set(&last.best)),
-        None => fmt_set(&last.best),
+        Some(r) => format!("{} @ RIR {r}", fmt_set(&last.best, d.settings.units)),
+        None => fmt_set(&last.best, d.settings.units),
     };
     let best = entries.iter().map(|h| h.e1rm).fold(0.0, f32::max);
     let id = id.to_string();

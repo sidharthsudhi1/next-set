@@ -24,8 +24,9 @@
 use engine::log::{ExerciseLog, SetLog, WorkoutLog};
 use engine::plates::{PLATES_KG, on_the_way, per_side, ramp};
 use engine::program::PlannedExercise;
-use engine::progression::{Step, Target, after_first_set, increment_kg, next_target};
+use engine::progression::{Step, Target, after_first_set, increment, next_target};
 use engine::standards::Athlete;
+use engine::units::Units;
 
 // ---------- random numbers (no dependencies) ----------
 
@@ -106,6 +107,8 @@ struct Lifter {
     rate: f64,
     /// Reps of capacity lost on each set after the first.
     drop: f64,
+    /// The unit the gym's weights come in. Strength stays in kg.
+    units: Units,
 }
 
 #[derive(Default, Clone)]
@@ -120,7 +123,7 @@ struct Tally {
 }
 
 impl Lifter {
-    fn new(rng: &mut Rng, logs_rir: bool, bias: f64) -> Self {
+    fn new(rng: &mut Rng, logs_rir: bool, bias: f64, units: Units) -> Self {
         let strength = rng.normal(80.0, 15.0).clamp(45.0, 130.0);
         Lifter {
             strength,
@@ -132,6 +135,7 @@ impl Lifter {
             logs_rir,
             rate: 0.0012,
             drop: 1.0,
+            units,
         }
     }
 
@@ -219,7 +223,7 @@ impl Lifter {
                     reps,
                     step,
                 };
-                if let Some(rest) = after_first_set(planned, &target, &sets[0]) {
+                if let Some(rest) = after_first_set(planned, &target, &sets[0], self.units) {
                     (kg, reps) = (rest.weight_kg as f64, rest.reps);
                 }
             }
@@ -260,9 +264,20 @@ fn workout(planned: &PlannedExercise, sets: Vec<SetLog>, ms: i64) -> WorkoutLog 
 /// A first session the way the app's first guess sets it: the top of the
 /// range with the most reps in reserve, rounded down to a plate.
 fn first_kg(l: &Lifter, p: &PlannedExercise) -> f64 {
-    let inc = increment_kg(&p.exercise_id) as f64;
     let kg = l.strength / (1.0 + f64::from(p.rep_max + p.rir_max) / 30.0);
-    (kg / inc).floor() * inc
+    down_to_a_step(kg, p, l.units)
+}
+
+/// `kg` rounded down to a weight the gym can load.
+fn down_to_a_step(kg: f64, p: &PlannedExercise, units: Units) -> f64 {
+    let step = f64::from(increment(&p.exercise_id, units));
+    let weight = f64::from(units.from_kg(kg as f32));
+    f64::from(units.to_kg(((weight / step).floor() * step) as f32))
+}
+
+/// The exercise's smallest load, in kg.
+fn one_step(p: &PlannedExercise, units: Units) -> f64 {
+    f64::from(units.to_kg(increment(&p.exercise_id, units)))
 }
 
 // ---------- 1. RIR calibration ----------
@@ -288,10 +303,11 @@ fn rir_run(
     weeks: usize,
     rate: f64,
     drop: f64,
+    units: Units,
 ) -> (f64, Tally) {
     let mut rng = Rng::new(seed);
     let p = compound();
-    let mut l = Lifter::new(&mut rng, policy != RirPolicy::Blank, bias);
+    let mut l = Lifter::new(&mut rng, policy != RirPolicy::Blank, bias, units);
     l.rate = rate;
     l.drop = drop;
     if policy == RirPolicy::Oracle {
@@ -301,8 +317,11 @@ fn rir_run(
     let mut history: Vec<WorkoutLog> = Vec::new();
     let mut tally = Tally::default();
     let mut samples: Vec<f64> = Vec::new();
-    let athlete = Athlete::default();
-    let inc = increment_kg(&p.exercise_id) as f64;
+    let athlete = Athlete {
+        units,
+        ..Athlete::default()
+    };
+    let inc = one_step(&p, units);
     for s in 0..weeks * 2 {
         let ms = s as i64 * 3 * DAY;
         let (kg, reps, step) = if history.is_empty() {
@@ -374,13 +393,21 @@ struct RirRow {
     reduces: f64,
 }
 
-fn rir_row(policy: RirPolicy, mu: f64, sd: f64, rate: f64, drop: f64, n: u64) -> RirRow {
+fn rir_row(
+    policy: RirPolicy,
+    mu: f64,
+    sd: f64,
+    rate: f64,
+    drop: f64,
+    n: u64,
+    units: Units,
+) -> RirRow {
     let mut gains = Vec::new();
     let mut t = Tally::default();
     let mut brng = Rng::new(77);
     for i in 0..n {
         let bias = brng.normal(mu, sd);
-        let (g, ti) = rir_run(1000 + i, policy, bias, 24, rate, drop);
+        let (g, ti) = rir_run(1000 + i, policy, bias, 24, rate, drop, units);
         gains.push(g);
         t.sets += ti.sets;
         t.junk += ti.junk;
@@ -423,7 +450,7 @@ fn section_rir() {
             ("calibrated", RirPolicy::Calibrated),
             ("oracle (true RIR)", RirPolicy::Oracle),
         ] {
-            let r = rir_row(pol, mu, sd, 0.0012, 1.0, n);
+            let r = rir_row(pol, mu, sd, 0.0012, 1.0, n, Units::Metric);
             println!(
                 "| {name} | {pname} | {:.1}% | {:.1}% | {:.1}% | {:.1}% | {:.1} | {:.2} |",
                 r.gain, r.junk, r.grind, r.missed, r.holds, r.reduces,
@@ -445,7 +472,7 @@ fn section_rir() {
                 ("calibrated", RirPolicy::Calibrated),
                 ("oracle (true RIR)", RirPolicy::Oracle),
             ] {
-                let r = rir_row(pol, 1.0, 1.0, rate, drop, n);
+                let r = rir_row(pol, 1.0, 1.0, rate, drop, n, Units::Metric);
                 println!(
                     "| {lname} | {drop} | {pname} | {:.1}% | {:.1}% | {:.1}% |",
                     r.gain, r.junk, r.grind,
@@ -489,15 +516,17 @@ fn comeback_run(
     gap_weeks: f64,
     rate: f64,
     old: bool,
+    units: Units,
 ) -> ComebackStats {
     let mut rng = Rng::new(seed);
     let p = compound();
-    let mut l = Lifter::new(&mut rng, false, 0.0);
+    let mut l = Lifter::new(&mut rng, false, 0.0, units);
     let athlete = Athlete {
         age: Some(if old { 68 } else { 30 }),
+        units,
         ..Athlete::default()
     };
-    let inc = increment_kg(&p.exercise_id) as f64;
+    let inc = one_step(&p, units);
     let mut history: Vec<WorkoutLog> = Vec::new();
     let mut scratch = Tally::default();
     // 16 weeks of training before the break.
@@ -546,7 +575,7 @@ fn comeback_run(
                 Comeback::Oracle => Some(lost),
             };
             if let Some(c) = cut {
-                kg = ((last_kg * (1.0 - c)) / inc).floor() * inc;
+                kg = down_to_a_step(last_kg * (1.0 - c), &p, units);
                 reps = last_reps.clamp(p.rep_min, p.rep_max);
             }
         }
@@ -587,9 +616,10 @@ fn comeback_row(
     old: bool,
     n: u64,
     seed: u64,
+    units: Units,
 ) -> ComebackStats {
     let runs: Vec<ComebackStats> = (0..n)
-        .map(|i| comeback_run(seed + i, policy, gap_weeks, rate, old))
+        .map(|i| comeback_run(seed + i, policy, gap_weeks, rate, old, units))
         .collect();
     let m = |f: fn(&ComebackStats) -> f64| mean(&runs.iter().map(f).collect::<Vec<_>>());
     ComebackStats {
@@ -618,7 +648,7 @@ fn section_comeback() {
                 ("flat -10%", Comeback::Flat10),
                 ("oracle", Comeback::Oracle),
             ] {
-                let r = comeback_row(pol, gap, 0.0125, old, n, 5000);
+                let r = comeback_row(pol, gap, 0.0125, old, n, 5000, Units::Metric);
                 println!(
                     "| {} | {gap:.0} wk | {:.0}% | {pname} | {:.2} | {:.2} | {:.2} | {:.1} | {:.1}% |",
                     if old { 68 } else { 30 },
@@ -643,7 +673,7 @@ fn section_comeback() {
     println!("|---|---|---|---|---|---|---|");
     for rate in [0.005, 0.0125, 0.025] {
         for (pname, pol) in [("now", Comeback::Now), ("flat -10%", Comeback::Flat10)] {
-            let r = comeback_row(pol, 10.0, rate, false, n, 9000);
+            let r = comeback_row(pol, 10.0, rate, false, n, 9000, Units::Metric);
             println!(
                 "| {:.2}%/wk | {:.0}% | {pname} | {:.2} | {:.2} | {:.2} | {:.1}% |",
                 rate * 100.0,
@@ -892,24 +922,30 @@ fn share(reps: u8) -> f64 {
     }
 }
 
-/// For every working weight 60-200 kg in 2.5 kg steps, means of: plates
+/// For every working weight 60-200 kg in 2.5 kg steps, or 130-440 lb in
+/// 5 lb steps, means of: plates
 /// moved when each set of a 50/70/85% ramp is loaded on its own, plates
 /// moved with the engine's ramp, and how far the engine's steps are from
 /// their shares (points).
-fn ramp_stats(plates: &[f32]) -> (f64, f64, f64) {
-    let side = |kg: f64| per_side(kg as f32, plates).unwrap_or_default();
+fn ramp_stats(plates: &[f32], units: Units) -> (f64, f64, f64) {
+    let bar = units.bar();
+    let (from, to, step) = match units {
+        Units::Metric => (60.0, 200.0, 2.5),
+        Units::Imperial => (130.0, 440.0, 5.0),
+    };
+    let side = |w: f64| per_side(w as f32, bar, plates).unwrap_or_default();
     let (mut greedy, mut added, mut miss) = (Vec::new(), Vec::new(), Vec::new());
-    let mut w = 60.0;
-    while w <= 200.0 {
-        // Each set loaded largest plates first, at the shares rounded to 2.5 kg.
+    let mut w = from;
+    while w <= to {
+        // Each set loaded largest plates first, at the shares rounded to a step.
         let mut prev = Vec::new();
         let mut m = 0;
-        for kg in [0.5, 0.7, 0.85]
-            .map(|f: f64| ((w * f / 2.5).round() * 2.5).max(20.0))
+        for load in [0.5, 0.7, 0.85]
+            .map(|f: f64| ((w * f / step).round() * step).max(f64::from(bar)))
             .into_iter()
             .chain([w])
         {
-            let s = side(kg);
+            let s = side(load);
             m += moves(&prev, &s);
             prev = s;
         }
@@ -917,15 +953,15 @@ fn ramp_stats(plates: &[f32]) -> (f64, f64, f64) {
         // The engine's ramp, from the bar.
         let mut prev = Vec::new();
         let mut m = 0;
-        for (kg, reps) in ramp(w as f32, plates).into_iter().skip(1) {
-            let s = on_the_way(kg, w as f32, plates).unwrap_or_default();
+        for (load, reps) in ramp(w as f32, bar, plates).into_iter().skip(1) {
+            let s = on_the_way(load, w as f32, bar, plates).unwrap_or_default();
             m += moves(&prev, &s);
             prev = s;
-            miss.push((f64::from(kg) / w - share(reps)).abs() * 100.0);
+            miss.push((f64::from(load) / w - share(reps)).abs() * 100.0);
         }
-        let work = on_the_way(w as f32, w as f32, plates).unwrap_or_default();
+        let work = on_the_way(w as f32, w as f32, bar, plates).unwrap_or_default();
         added.push((m + moves(&prev, &work)) as f64);
-        w += 2.5;
+        w += step;
     }
     (mean(&greedy), mean(&added), mean(&miss))
 }
@@ -945,7 +981,7 @@ fn section_plates() {
     );
     println!("|---|---|---|---|");
     for (name, plates) in PLATE_SETS {
-        let (greedy, added, miss) = ramp_stats(plates);
+        let (greedy, added, miss) = ramp_stats(plates, Units::Metric);
         println!("| {name} | {greedy:.1} | {added:.1} | {miss:.1} points |");
     }
     println!();
@@ -990,83 +1026,125 @@ mod targets {
     const NOW_16_WEEKS_FLAT: f64 = 16.5;
 
     /// The app after a break, age 30, losing `rate` a week past week 3.
-    fn back_after(gap_weeks: f64, rate: f64) -> ComebackStats {
-        comeback_row(Comeback::Now, gap_weeks, rate, false, N, 5000)
+    fn back_after(gap_weeks: f64, rate: f64, units: Units) -> ComebackStats {
+        comeback_row(Comeback::Now, gap_weeks, rate, false, N, 5000, units)
     }
 
-    fn gain(policy: RirPolicy, mu: f64, sd: f64, rate: f64) -> f64 {
-        rir_row(policy, mu, sd, rate, 1.0, N).gain
+    fn gain(policy: RirPolicy, mu: f64, sd: f64, rate: f64, units: Units) -> f64 {
+        rir_row(policy, mu, sd, rate, 1.0, N, units).gain
     }
 
     #[test]
     fn t1_after_a_10_week_break_almost_no_set_falls_below_the_range() {
-        // 0.25 at first; 0.3 since the open set 1 stops where it feels like
-        // 2 left, misjudged as logged RIR is. Asking for 1 left instead
-        // fails T2 and T5.
-        let r = back_after(10.0, 0.0125);
-        assert!(r.below_range <= 0.3, "{:.2} of 9 sets", r.below_range);
+        for units in Units::ALL {
+            // 0.25 at first; 0.3 since the open set 1 stops where it feels like
+            // 2 left, misjudged as logged RIR is. Asking for 1 left instead
+            // fails T2 and T5.
+            let r = back_after(10.0, 0.0125, units);
+            assert!(
+                r.below_range <= 0.3,
+                "{units:?}: {:.2} of 9 sets",
+                r.below_range
+            );
+        }
     }
 
     #[test]
     fn t2_after_a_10_week_break_few_sets_go_to_failure() {
-        let r = back_after(10.0, 0.0125);
-        assert!(r.grind <= 2.5, "{:.2} of 9 sets", r.grind);
+        for units in Units::ALL {
+            let r = back_after(10.0, 0.0125, units);
+            assert!(r.grind <= 2.5, "{units:?}: {:.2} of 9 sets", r.grind);
+        }
     }
 
     #[test]
     fn t3_coming_back_costs_no_strength() {
-        let r = back_after(10.0, 0.0125);
-        assert!(
-            r.gain_after >= NOW_10_WEEKS[3] - 0.5,
-            "{:.2}%",
-            r.gain_after
-        );
+        for units in Units::ALL {
+            let r = back_after(10.0, 0.0125, units);
+            assert!(
+                r.gain_after >= NOW_10_WEEKS[3] - 0.5,
+                "{units:?}: {:.2}%",
+                r.gain_after
+            );
+        }
     }
 
     #[test]
     fn t3_coming_back_after_16_weeks_costs_no_strength_either() {
-        // The flat cut is the yardstick: it starts heavier, and has the same climb.
-        let flat = comeback_row(Comeback::Flat10, 16.0, 0.0125, false, N, 5000);
-        let r = back_after(16.0, 0.0125);
-        assert!(
-            r.gain_after >= flat.gain_after - 1.0 && r.gain_after >= NOW_16_WEEKS_FLAT - 0.5,
-            "{:.2}%, flat {:.2}%",
-            r.gain_after,
-            flat.gain_after
-        );
-        assert!(r.below_range <= 0.3, "{:.2} of 9 sets", r.below_range);
-        assert!(r.grind <= 2.5, "{:.2} of 9 sets", r.grind);
+        for units in Units::ALL {
+            // The flat cut is the yardstick: it starts heavier, and has the same climb.
+            let flat = comeback_row(Comeback::Flat10, 16.0, 0.0125, false, N, 5000, units);
+            let r = back_after(16.0, 0.0125, units);
+            assert!(
+                r.gain_after >= flat.gain_after - 1.0 && r.gain_after >= NOW_16_WEEKS_FLAT - 0.5,
+                "{units:?}: {:.2}%, flat {:.2}%",
+                r.gain_after,
+                flat.gain_after
+            );
+            assert!(
+                r.below_range <= 0.3,
+                "{units:?}: {:.2} of 9 sets",
+                r.below_range
+            );
+            assert!(r.grind <= 2.5, "{units:?}: {:.2} of 9 sets", r.grind);
+        }
     }
 
     #[test]
     fn t4_a_break_under_2_weeks_changes_nothing() {
-        // `back_after(1.0, _)` leaves 10 days between sessions.
-        let r = back_after(1.0, 0.0125);
-        let now = NOW_10_DAYS;
-        for (got, want) in [(r.below_range, now[0]), (r.grind, now[1]), (r.junk, now[2])] {
-            assert!((got - want).abs() <= 0.15, "{got:.3} sets, was {want:.3}");
+        for units in Units::ALL {
+            // `back_after(1.0, _)` leaves 10 days between sessions.
+            let r = back_after(1.0, 0.0125, units);
+            // Kilograms against the app before the plan; that app had no
+            // pounds, so pounds go against no break at all.
+            let now = match units {
+                Units::Metric => NOW_10_DAYS,
+                Units::Imperial => {
+                    let r = back_after(0.0, 0.0125, units);
+                    [r.below_range, r.grind, r.junk, r.gain_after]
+                }
+            };
+            for (got, want) in [(r.below_range, now[0]), (r.grind, now[1]), (r.junk, now[2])] {
+                assert!(
+                    (got - want).abs() <= 0.15,
+                    "{units:?}: {got:.3} sets, was {want:.3}"
+                );
+            }
+            assert!(
+                (r.gain_after - now[3]).abs() <= 0.3,
+                "{units:?}: {:.2}%",
+                r.gain_after
+            );
         }
-        assert!((r.gain_after - now[3]).abs() <= 0.3, "{:.2}%", r.gain_after);
     }
 
     #[test]
     fn t5_when_strength_drops_fast_the_first_set_corrects_the_rest() {
-        let r = back_after(10.0, 0.025);
-        assert!(r.grind <= 5.0, "{:.2} of 9 sets", r.grind);
+        for units in Units::ALL {
+            let r = back_after(10.0, 0.025, units);
+            assert!(r.grind <= 5.0, "{units:?}: {:.2} of 9 sets", r.grind);
+        }
     }
 
     #[test]
     fn t6_when_strength_drops_slowly_the_weight_is_not_cut_too_far() {
-        let r = back_after(10.0, 0.005);
-        assert!(r.junk <= 3.0, "{:.2} of 9 sets", r.junk);
+        for units in Units::ALL {
+            let r = back_after(10.0, 0.005, units);
+            assert!(r.junk <= 3.0, "{units:?}: {:.2} of 9 sets", r.junk);
+        }
     }
 
     #[test]
     fn t10_a_ramp_moves_few_plates_and_stays_near_its_shares() {
         // 9 plates at first; 10 for the smaller set, which the app doesn't
         // use, since a ramp may take 2 more plates a side for even steps.
-        for ((name, plates), most) in PLATE_SETS.into_iter().zip([9.0, 10.0]) {
-            let (_, added, miss) = ramp_stats(plates);
+        let pounds = ("pounds", Units::Imperial.plates());
+        for ((name, plates), units, most) in [
+            (PLATE_SETS[0], Units::Metric, 9.0),
+            (PLATE_SETS[1], Units::Metric, 10.0),
+            (pounds, Units::Imperial, 9.0),
+        ] {
+            let (_, added, miss) = ramp_stats(plates, units);
             assert!(added <= most, "{name}: {added:.1} plates moved");
             assert!(miss <= 12.0, "{name}: {miss:.1} points off");
         }
@@ -1074,33 +1152,45 @@ mod targets {
 
     #[test]
     fn t7_logging_rir_costs_almost_no_strength() {
-        let blank = gain(RirPolicy::Blank, 1.0, 1.0, 0.0012);
-        let logged = gain(RirPolicy::AsLogged, 1.0, 1.0, 0.0012);
-        assert!(
-            logged >= blank - 0.3,
-            "{logged:.2}% logged, {blank:.2}% blank"
-        );
-    }
-
-    #[test]
-    fn t8_logging_rir_costs_a_novice_almost_no_strength() {
-        // Losing a rep a set, or half a rep.
-        for drop in [1.0, 0.5] {
-            let blank = rir_row(RirPolicy::Blank, 1.0, 1.0, 0.0036, drop, N).gain;
-            let logged = rir_row(RirPolicy::AsLogged, 1.0, 1.0, 0.0036, drop, N).gain;
+        for units in Units::ALL {
+            let blank = gain(RirPolicy::Blank, 1.0, 1.0, 0.0012, units);
+            let logged = gain(RirPolicy::AsLogged, 1.0, 1.0, 0.0012, units);
             assert!(
-                logged >= blank - 0.5,
-                "{logged:.2}% logged, {blank:.2}% blank, {drop} reps a set"
+                logged >= blank - 0.3,
+                "{units:?}: {logged:.2}% logged, {blank:.2}% blank"
             );
         }
     }
 
     #[test]
+    fn t8_logging_rir_costs_a_novice_almost_no_strength() {
+        for units in Units::ALL {
+            // Losing a rep a set, or half a rep.
+            for drop in [1.0, 0.5] {
+                let blank = rir_row(RirPolicy::Blank, 1.0, 1.0, 0.0036, drop, N, units).gain;
+                let logged = rir_row(RirPolicy::AsLogged, 1.0, 1.0, 0.0036, drop, N, units).gain;
+                assert!(
+                    logged >= blank - 0.5,
+                    "{units:?}: {logged:.2}% logged, {blank:.2}% blank, {drop} reps a set"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn t9_logging_rir_still_means_fewer_sets_to_failure() {
-        let blank = rir_row(RirPolicy::Blank, 1.0, 1.0, 0.0012, 1.0, N).grind;
-        let logged = rir_row(RirPolicy::AsLogged, 1.0, 1.0, 0.0012, 1.0, N).grind;
-        assert!(logged <= blank, "{logged:.1}% logged, {blank:.1}% blank");
-        let over = gain(RirPolicy::AsLogged, -1.5, 0.0, 0.0012);
-        assert!(over >= NOW_OVER_PREDICTORS_GAIN - 0.3, "{over:.2}%");
+        for units in Units::ALL {
+            let blank = rir_row(RirPolicy::Blank, 1.0, 1.0, 0.0012, 1.0, N, units).grind;
+            let logged = rir_row(RirPolicy::AsLogged, 1.0, 1.0, 0.0012, 1.0, N, units).grind;
+            assert!(
+                logged <= blank,
+                "{units:?}: {logged:.1}% logged, {blank:.1}% blank"
+            );
+            let over = gain(RirPolicy::AsLogged, -1.5, 0.0, 0.0012, units);
+            assert!(
+                over >= NOW_OVER_PREDICTORS_GAIN - 0.3,
+                "{units:?}: {over:.2}%"
+            );
+        }
     }
 }

@@ -1,5 +1,6 @@
 //! Bodyweight and tape measurements.
 
+use crate::units::Units;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,14 +32,33 @@ impl Measure {
         }
     }
 
-    pub fn unit(self) -> &'static str {
+    pub fn unit(self, units: Units) -> &'static str {
         match self {
-            Measure::Bodyweight => "kg",
-            _ => "cm",
+            Measure::Bodyweight => units.weight(),
+            _ => units.length(),
         }
     }
 
-    /// Values outside this range are typing mistakes.
+    /// What to store for a typed value. It is rounded to 0.1 in the
+    /// athlete's unit first, so 141 lb reads back as 141.
+    pub fn to_stored(self, typed: f32, units: Units) -> f32 {
+        let typed = (typed * 10.0).round() / 10.0;
+        match self {
+            Measure::Bodyweight => units.to_kg(typed),
+            _ => units.to_cm(typed),
+        }
+    }
+
+    /// A stored value in the athlete's unit, to 0.1.
+    pub fn from_stored(self, stored: f32, units: Units) -> f32 {
+        let value = match self {
+            Measure::Bodyweight => units.from_kg(stored),
+            _ => units.from_cm(stored),
+        };
+        (value * 10.0).round() / 10.0
+    }
+
+    /// Stored values outside this range are typing mistakes.
     pub fn valid(self, value: f32) -> bool {
         let (lo, hi) = match self {
             Measure::Bodyweight => (20.0, 400.0),
@@ -72,6 +92,7 @@ pub fn series(entries: &[BodyEntry], measure: Measure) -> Vec<&BodyEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::units::Units::{Imperial, Metric};
 
     fn entry(id: &str, at_ms: i64, measure: Measure, value: f32) -> BodyEntry {
         BodyEntry {
@@ -106,5 +127,28 @@ mod tests {
         assert!(!Measure::Bodyweight.valid(8.0));
         assert!(!Measure::Waist.valid(850.0));
         assert!(!Measure::Arm.valid(f32::NAN));
+    }
+
+    #[test]
+    fn body_weight_keeps_its_pounds() {
+        let m = Measure::Bodyweight;
+        for i in 1400..=2000 {
+            let v = i as f32 / 10.0;
+            assert_eq!(m.from_stored(m.to_stored(v, Imperial), Imperial), v);
+        }
+        assert_eq!(m.to_stored(80.54, Metric), 80.5);
+        assert_eq!(m.from_stored(80.5, Metric), 80.5);
+    }
+
+    #[test]
+    fn a_waist_keeps_its_inches() {
+        let m = Measure::Waist;
+        for i in 200..=600 {
+            let v = i as f32 / 10.0;
+            assert_eq!(m.from_stored(m.to_stored(v, Imperial), Imperial), v);
+        }
+        assert_eq!((m.unit(Imperial), m.unit(Metric)), ("in", "cm"));
+        let m = Measure::Bodyweight;
+        assert_eq!((m.unit(Imperial), m.unit(Metric)), ("lb", "kg"));
     }
 }

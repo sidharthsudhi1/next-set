@@ -14,6 +14,7 @@
 use crate::block::DEFAULT_BLOCK_WEEKS;
 use crate::catalog::{CATALOG, Equipment, Exercise, Joint, Muscle, Pattern, exercise, strains};
 use crate::standards::Sex;
+use crate::units::Units;
 use crate::volume::{Volume, fmt_sets, plan_frequency, plan_volume, sets};
 use crate::warmup;
 use serde::{Deserialize, Serialize};
@@ -63,6 +64,10 @@ pub struct Settings {
     /// Year of birth, so the age stays right as years pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub born: Option<u16>,
+    /// Kilograms or pounds. Only how weights are planned and shown:
+    /// everything stored stays in kilograms and centimetres.
+    #[serde(default, skip_serializing_if = "is_metric")]
+    pub units: Units,
 }
 
 fn default_block_weeks() -> u8 {
@@ -75,6 +80,10 @@ fn is_default_block(weeks: &u8) -> bool {
 
 fn is_zero(n: &i64) -> bool {
     *n == 0
+}
+
+fn is_metric(units: &Units) -> bool {
+    *units == Units::Metric
 }
 
 fn is_auto(split: &Split) -> bool {
@@ -284,6 +293,7 @@ impl Default for Settings {
             block_weeks: DEFAULT_BLOCK_WEEKS,
             sex: None,
             born: None,
+            units: Units::Metric,
         }
     }
 }

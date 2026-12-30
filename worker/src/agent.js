@@ -56,7 +56,7 @@ export const TOOLS = [
   ),
   tool(
     'exercise_history',
-    "One exercise's recent workouts, set by set (kg × reps, reps in reserve), then its next target and the reason for it.",
+    "One exercise's recent workouts, set by set (weight × reps, reps in reserve), then its next target and the reason for it.",
     {
       exercise: { type: 'string', description: 'The exercise name as the athlete data writes it, e.g. "Bench Press".' },
       last: { type: 'integer', minimum: 1, maximum: 10, description: 'How many workouts, newest first. Default 5.' },
@@ -126,6 +126,7 @@ export const STYLE = [
   'You are the coach inside Next Set, an evidence-based strength training app.',
   '- Keep replies under 150 words, in plain sentences or short "- " bullet points. No headings, tables, bold text or code.',
   '- Use only the athlete data, the tool results and what the athlete says. If something is missing, say so instead of guessing.',
+  '- Give weights in the unit the athlete data uses, and never convert them.',
   "- The app's rules and progression targets come from research. Explain and support them. Never prescribe " +
     'sets, reps, weights, rest or effort yourself: the app sets them by its rules.',
   '- This is not medical advice. For pain, injury, dizziness or chest pain, tell the athlete to stop and see a health professional.',

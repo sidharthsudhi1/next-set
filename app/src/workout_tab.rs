@@ -20,7 +20,7 @@ use engine::log::{
     Feel, Readiness, SetKind, SetLog, WorkoutLog, e1rm, fmt_kg, last_sets, personal_records,
     sets_done, volume_kg,
 };
-use engine::plates::{PLATES_KG, on_the_way, per_side};
+use engine::plates::{BAR_KG, PLATES_KG, on_the_way, per_side};
 use engine::program::{PlannedExercise, Session, fmt_rest};
 use engine::progression::{Step, next_target};
 use engine::volume::{Volume, logged_volume, session_volume};
@@ -88,7 +88,7 @@ pub fn target(pe: &PlannedExercise, d: &AppData, deload: bool) -> engine::progre
     let now = now_ms();
     let mut t = next_target(pe, &d.logs, &d.athlete(now), now);
     if deload {
-        t.weight_kg = deload_kg(t.weight_kg, &pe.exercise_id);
+        t.weight_kg = deload_kg(t.weight_kg, &pe.exercise_id, d.settings.units);
     }
     t
 }
@@ -964,7 +964,7 @@ fn WorkoutTag(
                                 &d.athlete(w.started_ms),
                                 w.started_ms,
                             );
-                            let why = t.reason(&e.planned);
+                            let why = t.reason(&e.planned, d.settings.units);
                             (Some(t), why)
                         }
                     })
@@ -1000,7 +1000,13 @@ fn WorkoutTag(
     // What an open set 1 showed, offered for the sets after it until one is done.
     let offer = Memo::new(move |_| {
         let (ei, t) = next_exercise()?;
-        state.with(|d| d.active.as_ref()?.exercises.get(ei)?.first_set_offer(&t))
+        state.with(|d| {
+            d.active
+                .as_ref()?
+                .exercises
+                .get(ei)?
+                .first_set_offer(&t, d.settings.units)
+        })
     });
     let use_offer = move |_| {
         let (Some((ei, _)), Some(o)) = (next_set.get_untracked(), offer.get_untracked()) else {
@@ -1724,8 +1730,8 @@ fn SetRow(
             // After warm-ups, the plates already on the bar stay on.
             let ramped = e.sets.iter().any(|s| !s.counts());
             let side = match e.sets.iter().find(|s| s.counts()) {
-                Some(work) if ramped => on_the_way(kg, work.weight_kg, &PLATES_KG)?,
-                _ => per_side(kg, &PLATES_KG)?,
+                Some(work) if ramped => on_the_way(kg, work.weight_kg, BAR_KG, &PLATES_KG)?,
+                _ => per_side(kg, BAR_KG, &PLATES_KG)?,
             };
             Some(if side.is_empty() {
                 "Empty bar".to_string()

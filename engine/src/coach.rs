@@ -12,7 +12,9 @@ use crate::log::{
 use crate::program::{Goal, PlannedExercise, Session, Split, fmt_rest};
 use crate::progression::next_target;
 use crate::standards::Athlete;
+use crate::units::Units;
 use crate::volume::{fmt_sets, logged_volume, sets};
+use std::borrow::Cow;
 use std::fmt::Write;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -23,7 +25,8 @@ const BODY_ENTRIES: usize = 6;
 /// Keeps the request well inside the proxy's limit.
 pub const MAX_CHARS: usize = 20_000;
 
-/// The evidence rules the app follows, as the coach should state them.
+/// The evidence rules the app follows, as the coach should state them, for an
+/// athlete who trains in kilograms. `rules` has them for either unit.
 pub const RULES: &str = "\
 - Train every muscle at least twice a week (ACSM 2026).
 - 10 to 20 hard sets per muscle per week; gains flatten past roughly 12 to 20 (Pelland et al.).
@@ -51,6 +54,16 @@ same weights; poor sleep hurts repeated hard sets more than strength itself (Kno
 2 more reps in reserve, on the usual days; athletes deload about every 5.6 weeks (Rogerson et al. 2024). \
 Deload workouts don't steer progression.
 - Focus muscles aim 4 weekly sets higher, up to 20. Spared joints leave out the exercises that load them most.";
+
+/// `RULES` with the load step in the athlete's unit.
+pub fn rules(units: Units) -> Cow<'static, str> {
+    match units {
+        Units::Metric => RULES.into(),
+        Units::Imperial => RULES
+            .replace("(2.5 kg, or the next dumbbell)", "(5 lb)")
+            .into(),
+    }
+}
 
 fn dose(pe: &PlannedExercise) -> String {
     format!(
@@ -86,7 +99,7 @@ fn session_lines(
 ) {
     let _ = writeln!(out, "{}{label}:", session.name);
     for pe in &session.exercises {
-        let target = next_target(pe, &d.logs, athlete, now_ms).describe(pe);
+        let target = next_target(pe, &d.logs, athlete, now_ms).describe(pe, athlete.units);
         let _ = writeln!(out, "- {}: {} [{target}]", name(&pe.exercise_id), dose(pe));
     }
 }
@@ -159,9 +172,9 @@ fn swap_options(out: &mut String, d: &AppData) {
 }
 
 /// One logged set: "70 kg x 8 (2 in reserve)".
-pub(crate) fn set_text(s: &SetLog) -> String {
+pub(crate) fn set_text(s: &SetLog, units: Units) -> String {
     let lift = if s.weight_kg > 0.0 {
-        format!("{} kg x {}", fmt_kg(s.weight_kg), s.reps)
+        format!("{} x {}", units.text(s.weight_kg), s.reps)
     } else {
         format!("{} reps", s.reps)
     };
@@ -182,7 +195,12 @@ pub(crate) fn set_text(s: &SetLog) -> String {
     }
 }
 
-pub(crate) fn workout_lines(out: &mut String, w: &WorkoutLog, date: &dyn Fn(i64) -> String) {
+pub(crate) fn workout_lines(
+    out: &mut String,
+    w: &WorkoutLog,
+    units: Units,
+    date: &dyn Fn(i64) -> String,
+) {
     let _ = writeln!(
         out,
         "{}, {}{}:",
@@ -210,7 +228,7 @@ pub(crate) fn workout_lines(out: &mut String, w: &WorkoutLog, date: &dyn Fn(i64)
             .sets
             .iter()
             .filter(|s| s.done && s.counts())
-            .map(set_text)
+            .map(|s| set_text(s, units))
             .collect::<Vec<_>>();
         if !sets.is_empty() {
             let _ = writeln!(
@@ -253,6 +271,9 @@ pub(crate) fn header(
             equipment.join(", ")
         }
     );
+    if s.units == Units::Imperial {
+        out.push_str("Weights are in pounds.\n");
+    }
     if s.split != Split::Auto {
         let _ = writeln!(out, "Split: {}.", s.split.name());
     }
@@ -321,6 +342,7 @@ pub(crate) fn muscle_lines(out: &mut String, d: &AppData, since: i64) {
 
 /// The latest body measurements, oldest first, when there are any.
 pub(crate) fn body(out: &mut String, d: &AppData, date: &dyn Fn(i64) -> String) {
+    let units = d.settings.units;
     let body: Vec<String> = Measure::ALL
         .iter()
         .filter_map(|&m| {
@@ -329,7 +351,10 @@ pub(crate) fn body(out: &mut String, d: &AppData, date: &dyn Fn(i64) -> String) 
             (!recent.is_empty()).then(|| {
                 let values: Vec<String> = recent
                     .iter()
-                    .map(|e| format!("{} {} ({})", fmt_kg(e.value), m.unit(), date(e.at_ms)))
+                    .map(|e| {
+                        let value = fmt_kg(m.from_stored(e.value, units));
+                        format!("{value} {} ({})", m.unit(units), date(e.at_ms))
+                    })
                     .collect();
                 format!("- {}: {}", m.name(), values.join(", "))
             })
@@ -344,6 +369,7 @@ pub(crate) fn body(out: &mut String, d: &AppData, date: &dyn Fn(i64) -> String) 
 /// formats a timestamp in local time.
 pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> String) -> String {
     let athlete = d.athlete(now_ms);
+    let units = athlete.units;
     let mut out = String::new();
     header(&mut out, d, now_ms, week, date);
     let mut notes = d.coach.live_notes().peekable();
@@ -353,7 +379,7 @@ pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> Strin
             let _ = writeln!(out, "- {} ({})", n.text, date(n.updated_ms));
         }
     }
-    let _ = writeln!(out, "\n## Rules the app follows\n{RULES}");
+    let _ = writeln!(out, "\n## Rules the app follows\n{}", rules(units));
 
     match &d.plan {
         None => out.push_str("\n## Plan\nNo plan made yet.\n"),
@@ -388,9 +414,10 @@ pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> Strin
         out.push_str("No workouts logged yet.\n");
     }
     for w in d.logs.iter().rev().take(RECENT) {
-        workout_lines(&mut out, w, date);
+        workout_lines(&mut out, w, units, date);
     }
 
+    let unit = units.weight();
     let trends = logged_exercise_ids(&d.logs)
         .into_iter()
         .filter_map(|id| {
@@ -402,10 +429,10 @@ pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> Strin
                 .collect();
             let (first, last) = (maxes.first()?, maxes.last()?);
             Some(format!(
-                "- {}: {} kg to {} kg over {} workouts",
+                "- {}: {} {unit} to {} {unit} over {} workouts",
                 name(&id),
-                fmt_kg(first.round()),
-                fmt_kg(last.round()),
+                units.fmt_whole(*first),
+                units.fmt_whole(*last),
                 maxes.len()
             ))
         })
@@ -420,7 +447,7 @@ pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> Strin
 
     if let Some(active) = &d.active {
         out.push_str("\n## Workout in progress\n");
-        workout_lines(&mut out, active, date);
+        workout_lines(&mut out, active, units, date);
     }
 
     if out.len() > MAX_CHARS {
@@ -712,5 +739,12 @@ mod tests {
         assert!(text.len() <= MAX_CHARS + 20);
         // Only the latest workouts are spelled out.
         assert_eq!(text.matches(", Upper A:").count(), RECENT);
+    }
+
+    #[test]
+    fn the_rules_name_the_pound_step() {
+        let lb = rules(Units::Imperial);
+        assert!(lb.contains("(5 lb)") && !lb.contains("kg"), "{lb}");
+        assert_eq!(rules(Units::Metric), RULES);
     }
 }

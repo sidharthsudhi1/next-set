@@ -868,13 +868,14 @@ fn lift_page(d: &AppData, id: &str, lift: RwSignal<Option<String>>) -> impl Into
             </section>
         }
     });
+    let units = d.settings.units;
     let history = entries
         .iter()
         .rev()
         .map(|h| {
             let best = match h.best.rir {
-                Some(r) => format!("{} @ RIR {r}", fmt_set(&h.best)),
-                None => fmt_set(&h.best),
+                Some(r) => format!("{} @ RIR {r}", fmt_set(&h.best, units)),
+                None => fmt_set(&h.best, units),
             };
             view! {
                 <li>
@@ -949,7 +950,7 @@ fn Body() -> impl IntoView {
             _ => error.set(Some(format!(
                 "Enter your {} in {}, like {}.",
                 m.name().to_lowercase(),
-                m.unit(),
+                m.unit(state.with_untracked(|d| d.settings.units)),
                 if m == Measure::Bodyweight {
                     "80.5"
                 } else {
@@ -999,7 +1000,7 @@ fn Body() -> impl IntoView {
                     </select>
                 </label>
                 <label>
-                    {move || format!("Value in {}", measure.get().unit())}
+                    {move || format!("Value in {}", measure.get().unit(state.with(|d| d.settings.units)))}
                     <input
                         type="text"
                         inputmode="decimal"
@@ -1090,7 +1091,7 @@ fn AboutYou() -> impl IntoView {
 #[component]
 fn MeasureCard(measure: Measure, entries: Vec<BodyEntry>) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
-    let unit = measure.unit();
+    let unit = measure.unit(state.with_untracked(|d| d.settings.units));
     let values: Vec<f32> = entries.iter().map(|e| e.value).collect();
     let (first, latest) = (&entries[0], &entries[entries.len() - 1]);
     let change = (entries.len() > 1).then(|| {

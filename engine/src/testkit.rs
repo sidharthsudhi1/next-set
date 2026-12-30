@@ -4,10 +4,12 @@
 //! `examples/` can all use it; the app never calls it, so its build leaves
 //! it out.
 
+use crate::catalog::{Load, exercise};
 use crate::data::{AppData, Week};
 use crate::program::{Settings, generate};
 use crate::progression::next_target;
 use crate::standards::Athlete;
+use crate::units::Units;
 
 pub const DAY: i64 = 24 * 60 * 60 * 1000;
 /// Wednesday 9 December 2026, 18:00 UTC.
@@ -40,8 +42,9 @@ pub fn date(ms: i64) -> String {
     format!("{d} {} {y}", MONTHS[(m - 1) as usize])
 }
 
-/// A starting weight for an exercise the athlete has never logged.
-fn first_kg(id: &str) -> f32 {
+/// A starting weight for an exercise the athlete has never logged, on a step
+/// of their unit.
+fn first_kg(id: &str, units: Units) -> f32 {
     let table: [(&str, f32); 14] = [
         ("deadlift", 90.0),
         ("squat", 70.0),
@@ -58,10 +61,12 @@ fn first_kg(id: &str) -> f32 {
         ("calf", 60.0),
         ("crunch", 30.0),
     ];
-    table
+    let kg = table
         .iter()
         .find(|(k, _)| id.contains(k))
-        .map_or(20.0, |&(_, kg)| kg)
+        .map_or(20.0, |&(_, kg)| kg);
+    let step = units.step(exercise(id).map_or(Load::Stack, |e| e.load()));
+    units.to_kg(units.loadable(kg, step))
 }
 
 /// Finishes the next session at `at_ms`, every set at the top of the range
@@ -71,15 +76,19 @@ pub fn train(d: &mut AppData, at_ms: i64) {
     let changed = d.week_plan_now(wk).is_some_and(|w| !w.sessions.is_empty());
     let i = if changed { 0 } else { d.next_session };
     d.start_workout(i, at_ms, wk, None);
+    let athlete = Athlete {
+        units: d.settings.units,
+        ..Athlete::default()
+    };
     let Some(active) = d.active.as_mut() else {
         return;
     };
     active.warmed_up = true;
     for e in &mut active.exercises {
-        let kg = first_kg(&e.planned.exercise_id);
+        let kg = first_kg(&e.planned.exercise_id, athlete.units);
         let reps = e.planned.rep_max.saturating_sub(2).max(e.planned.rep_min);
         // The first time, the athlete picks their own weight over any guess.
-        let first = next_target(&e.planned, &d.logs, &Athlete::default(), at_ms)
+        let first = next_target(&e.planned, &d.logs, &athlete, at_ms)
             .step
             .first_time();
         for s in &mut e.sets {
@@ -98,7 +107,15 @@ pub fn train(d: &mut AppData, at_ms: i64) {
 /// of a 6-week block, with `weeks` full weeks of training behind it and
 /// `done` sessions so far this week (Monday, then Tuesday).
 pub fn athlete(weeks: i64, done: usize) -> AppData {
-    let settings = Settings::default();
+    athlete_in(Units::Metric, weeks, done)
+}
+
+/// The same athlete, training in `units`.
+pub fn athlete_in(units: Units, weeks: i64, done: usize) -> AppData {
+    let settings = Settings {
+        units,
+        ..Settings::default()
+    };
     let mut plan = generate(&settings);
     let w = week();
     plan.start_week = w.number - 3;

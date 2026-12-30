@@ -7,6 +7,7 @@ use crate::change::{Preview, visible};
 use crate::data::{AppData, Week};
 use crate::log::fmt_kg;
 use crate::program::Session;
+use crate::units::Units;
 use serde::{Deserialize, Serialize};
 
 /// The most words in a reply, and in a chat reply.
@@ -471,19 +472,31 @@ fn strip(draft: &str) -> String {
     tidy(&lines)
 }
 
-/// Weights written "N kg" in `text`.
-fn weights(text: &str) -> Vec<f32> {
+/// Weights in `text`, in order: "60 kg", "135 lb", "140 pounds" or "a
+/// 45-pound bar".
+fn weights(text: &str) -> Vec<(f32, Units)> {
     let lower = text.to_lowercase();
-    lower
-        .match_indices("kg")
-        .filter(|(i, _)| {
-            !lower[i + 2..]
+    let mut words: Vec<(usize, &str, Units)> = [
+        ("kg", Units::Metric),
+        ("kilogram", Units::Metric),
+        ("kilo", Units::Metric),
+        ("lb", Units::Imperial),
+        ("pound", Units::Imperial),
+    ]
+    .into_iter()
+    .flat_map(|(word, units)| lower.match_indices(word).map(move |(i, w)| (i, w, units)))
+    .collect();
+    words.sort_by_key(|w| w.0);
+    words
+        .into_iter()
+        .filter(|(i, word, _)| {
+            !lower[i + word.len()..]
                 .chars()
                 .next()
                 .is_some_and(|c| c.is_alphanumeric() && c != 's')
         })
-        .filter_map(|(i, _)| {
-            let head = lower[..i].trim_end();
+        .filter_map(|(i, _, units)| {
+            let head = lower[..i].trim_end_matches(|c: char| c == '-' || c.is_whitespace());
             let start = head
                 .rfind(|c: char| !(c.is_ascii_digit() || c == '.' || c == ','))
                 .map_or(0, |j| {
@@ -492,16 +505,18 @@ fn weights(text: &str) -> Vec<f32> {
             let number = head[start..]
                 .trim_start_matches(['.', ','])
                 .replace(',', "");
-            number.parse().ok()
+            number.parse().ok().map(|n| (n, units))
         })
         .collect()
 }
 
-/// The weights in `text` that aren't in `known`, each once.
-fn ungrounded(text: &str, known: &[f32]) -> Vec<f32> {
-    let mut out: Vec<f32> = Vec::new();
+/// The weights in `text` that aren't in `known`, each once. The unit has to
+/// match too: a converted weight is one the athlete never saw.
+fn ungrounded(text: &str, known: &[(f32, Units)]) -> Vec<(f32, Units)> {
+    let mut out: Vec<(f32, Units)> = Vec::new();
     for w in weights(text) {
-        let seen = |list: &[f32]| list.iter().any(|k| (k - w).abs() < 0.01);
+        let same = |k: &(f32, Units)| k.1 == w.1 && (k.0 - w.0).abs() < 0.01;
+        let seen = |list: &[(f32, Units)]| list.iter().any(same);
         if !seen(known) && !seen(&out) {
             out.push(w);
         }
@@ -569,7 +584,7 @@ fn limit(intent: Intent) -> usize {
     }
 }
 
-fn known_weights(f: &Facts) -> Vec<f32> {
+fn known_weights(f: &Facts) -> Vec<(f32, Units)> {
     let mut known = weights(f.evidence);
     known.extend(weights(f.question));
     known
@@ -651,7 +666,10 @@ pub fn check(draft: &str, f: &Facts) -> Vec<Problem> {
     }
     let bad = ungrounded(&shown, &known_weights(f));
     if !bad.is_empty() {
-        let list: Vec<String> = bad.iter().map(|w| format!("{} kg", fmt_kg(*w))).collect();
+        let list: Vec<String> = bad
+            .iter()
+            .map(|(w, units)| format!("{} {}", fmt_kg(*w), units.weight()))
+            .collect();
         add(
             Rule::Numbers,
             format!(
@@ -1258,5 +1276,60 @@ mod tests {
             let out = fallback(draft, &f);
             assert_eq!(check(&out, &f), [], "{draft:?} gave {out:?}");
         }
+    }
+
+    #[test]
+    fn pounds_are_read_however_they_are_written() {
+        use Units::{Imperial, Metric};
+        assert_eq!(
+            weights("135 lb, 135lbs, 140 pounds, 1 pound, 60 kg, a 45-pound bar"),
+            [
+                (135.0, Imperial),
+                (135.0, Imperial),
+                (140.0, Imperial),
+                (1.0, Imperial),
+                (60.0, Metric),
+                (45.0, Imperial),
+            ]
+        );
+        assert_eq!(weights("a pounding 5 lbx"), []);
+    }
+
+    const POUND_CARD: &str = "Lower A (next up):\n- Back Squat: [next: 135 lb × 9]";
+
+    #[test]
+    fn a_made_up_weight_in_pounds_is_caught() {
+        let (s, _) = as_is();
+        let f = facts("What's next?", POUND_CARD, &s, None);
+        assert_eq!(check("Back Squat is next at 135 pounds.", &f), []);
+        let found = check("Try 145 lb.", &f);
+        assert_eq!(rules(&found), [Rule::Numbers]);
+        assert!(found[0].text.contains("145 lb"), "{found:?}");
+    }
+
+    #[test]
+    fn a_converted_weight_is_not_a_known_one() {
+        let (s, _) = as_is();
+        let f = facts("What's next?", POUND_CARD, &s, None);
+        for (draft, named) in [
+            ("That is 61.2 kg.", "61.2 kg"),
+            ("Try 135 kg.", "135 kg"),
+            ("That is about 61 kilograms.", "61 kg"),
+            ("That is about 61 kilos.", "61 kg"),
+        ] {
+            let found = check(draft, &f);
+            assert_eq!(rules(&found), [Rule::Numbers]);
+            assert!(found[0].text.contains(named), "{found:?}");
+        }
+    }
+
+    #[test]
+    fn fallback_drops_a_made_up_pound_weight() {
+        let (s, _) = as_is();
+        let f = facts("What's next?", POUND_CARD, &s, None);
+        assert_eq!(
+            fallback("Back Squat is next at 135 lb × 9. Then try 145 lb.", &f),
+            "Back Squat is next at 135 lb × 9."
+        );
     }
 }

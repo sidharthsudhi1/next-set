@@ -5,7 +5,7 @@
 use crate::catalog::Muscle;
 use crate::coach::name;
 use crate::data::{AppData, Week};
-use crate::log::{WorkoutLog, exercise_history, fmt_kg};
+use crate::log::{WorkoutLog, exercise_history};
 use crate::volume::{fmt_sets, logged_volume, sets};
 use std::fmt::Write;
 
@@ -93,14 +93,15 @@ pub fn lift_lines(out: &mut String, d: &AppData, now_ms: i64) {
     if list.is_empty() {
         out.push_str("No planned lift has two workouts to compare in this time.\n");
     }
+    let units = d.settings.units;
+    let unit = units.weight();
     for t in list {
-        let kg = |v: f32| fmt_kg(v.round());
         let _ = writeln!(
             out,
-            "- {}: {} kg → {} kg over {} workouts{}",
+            "- {}: {} {unit} → {} {unit} over {} workouts{}",
             name(&t.exercise_id),
-            kg(t.first),
-            kg(t.last),
+            units.fmt_whole(t.first),
+            units.fmt_whole(t.last),
             t.workouts,
             if t.stalled {
                 format!(", no new best in the last {}", t.since_best)

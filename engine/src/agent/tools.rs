@@ -161,7 +161,12 @@ fn exercise_history(
                 .exercises
                 .iter()
                 .filter(|e| e.planned.exercise_id == ex.id)
-                .flat_map(|e| e.sets.iter().filter(|s| s.done && s.counts()).map(set_text))
+                .flat_map(|e| {
+                    e.sets
+                        .iter()
+                        .filter(|s| s.done && s.counts())
+                        .map(|s| set_text(s, athlete.units))
+                })
                 .collect();
             (!sets.is_empty()).then(|| {
                 format!(
@@ -193,7 +198,7 @@ fn exercise_history(
                     format!(
                         "Next time in {}: {}",
                         s.name,
-                        next_target(pe, &d.logs, athlete, now_ms).describe(pe)
+                        next_target(pe, &d.logs, athlete, now_ms).describe(pe, athlete.units)
                     )
                 })
         })

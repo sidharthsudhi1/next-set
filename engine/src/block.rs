@@ -5,7 +5,8 @@
 //! lighter and stop further from failure (Rogerson et al. 2024).
 
 use crate::program::PlannedExercise;
-use crate::progression::{increment_kg, lightest_from};
+use crate::progression::{increment, lightest_from};
+use crate::units::Units;
 
 /// Block lengths on offer, deload week included.
 pub const BLOCK_WEEKS: [u8; 5] = [4, 5, 6, 7, 8];
@@ -31,11 +32,13 @@ pub fn deload_dose(pe: &PlannedExercise) -> PlannedExercise {
 
 /// The deload weight: about 10% lighter, rounded down to a load that exists,
 /// and never under the empty bar or the lightest step.
-pub fn deload_kg(kg: f32, exercise_id: &str) -> f32 {
-    let step = increment_kg(exercise_id);
-    (((kg * DELOAD_LOAD) / step).floor() * step)
-        .max(lightest_from(exercise_id, kg))
-        .min(kg)
+pub fn deload_kg(kg: f32, exercise_id: &str, units: Units) -> f32 {
+    let step = increment(exercise_id, units);
+    let weight = units.loadable(kg, step);
+    let lighter = (((weight * DELOAD_LOAD) / step).floor() * step)
+        .max(lightest_from(exercise_id, weight, units))
+        .min(weight);
+    units.to_kg(lighter)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,14 +99,14 @@ mod tests {
 
     #[test]
     fn a_deload_stays_on_a_load_that_exists() {
-        assert_eq!(deload_kg(60.0, "bench-press"), 52.5);
+        assert_eq!(deload_kg(60.0, "bench-press", Units::Metric), 52.5);
         // Never under the empty bar, unless the bar was lighter already.
-        assert_eq!(deload_kg(20.0, "bench-press"), 20.0);
-        assert_eq!(deload_kg(22.5, "bench-press"), 20.0);
-        assert_eq!(deload_kg(15.0, "barbell-curl"), 12.5);
+        assert_eq!(deload_kg(20.0, "bench-press", Units::Metric), 20.0);
+        assert_eq!(deload_kg(22.5, "bench-press", Units::Metric), 20.0);
+        assert_eq!(deload_kg(15.0, "barbell-curl", Units::Metric), 12.5);
         // The lightest dumbbell stays: 0 would read as bodyweight.
-        assert_eq!(deload_kg(2.0, "db-curl"), 2.0);
-        assert_eq!(deload_kg(0.0, "push-up"), 0.0);
+        assert_eq!(deload_kg(2.0, "db-curl", Units::Metric), 2.0);
+        assert_eq!(deload_kg(0.0, "push-up", Units::Metric), 0.0);
     }
 
     #[test]
@@ -113,5 +116,18 @@ mod tests {
         assert_eq!(block_week(0, 2900, 6), None);
         // A clock set back before the block began still gives a valid week.
         assert_eq!(block_week(100, 99, 6).unwrap().week, 6);
+    }
+
+    #[test]
+    fn a_deload_in_pounds() {
+        let lb = Units::Imperial;
+        for w in (5..=1000).step_by(5) {
+            let kg = deload_kg(lb.to_kg(w as f32), "bench-press", lb);
+            // 10% off, down to a 5 lb step, and never under the bar.
+            let want = (w * 9 / 50 * 5).max(if w >= 45 { 45 } else { 5 });
+            assert_eq!(lb.from_kg(kg), want as f32, "{w} lb");
+        }
+        // 60 kg counts as 130 lb.
+        assert_eq!(lb.from_kg(deload_kg(60.0, "bench-press", lb)), 115.0);
     }
 }

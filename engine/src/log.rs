@@ -2,10 +2,11 @@
 
 use crate::block::{deload_dose, deload_kg};
 use crate::catalog::{Load, exercise};
-use crate::plates::{PLATES_KG, ramp};
+use crate::plates::ramp;
 use crate::program::{PlannedExercise, Session};
 use crate::progression::{Step, Target, after_first_set, next_target};
 use crate::standards::Athlete;
+use crate::units::Units;
 use serde::{Deserialize, Serialize};
 
 /// What a set is for. Only normal and failure sets steer progression;
@@ -114,13 +115,13 @@ impl ExerciseLog {
     /// After an open set 1 well off `target` (`after_first_set`): the weight
     /// for the working sets still to do. None once one of them is done, or
     /// when they all have that weight.
-    pub fn first_set_offer(&self, target: &Target) -> Option<Offer> {
+    pub fn first_set_offer(&self, target: &Target, units: Units) -> Option<Offer> {
         let i = self.set_1()?;
         let first = &self.sets[i];
         if !first.done {
             return None;
         }
-        let t = after_first_set(&self.planned, target, first)?;
+        let t = after_first_set(&self.planned, target, first, units)?;
         let rest: Vec<&SetLog> = self.sets[i + 1..]
             .iter()
             .filter(|s| s.kind.is_normal())
@@ -259,12 +260,12 @@ fn barbell(exercise_id: &str) -> bool {
 }
 
 /// Warm-up sets climbing to the first working weight of `sets`, put first.
-fn add_ramp(sets: &mut Vec<SetLog>) {
+fn add_ramp(sets: &mut Vec<SetLog>, units: Units) {
     let work_kg = sets.first().map_or(0.0, |s| s.weight_kg);
-    let warm = ramp(work_kg, &PLATES_KG)
+    let warm = ramp(units.from_kg(work_kg), units.bar(), units.plates())
         .into_iter()
-        .map(|(weight_kg, reps)| SetLog {
-            weight_kg,
+        .map(|(weight, reps)| SetLog {
+            weight_kg: units.to_kg(weight),
             reps,
             kind: SetKind::Warmup,
             ..SetLog::default()
@@ -298,7 +299,7 @@ impl WorkoutLog {
                 let mut sets = fresh_sets(&planned, history, athlete, planned.sets, now_ms);
                 if deload {
                     for s in &mut sets {
-                        s.weight_kg = deload_kg(s.weight_kg, &pe.exercise_id);
+                        s.weight_kg = deload_kg(s.weight_kg, &pe.exercise_id, athlete.units);
                     }
                 }
                 ExerciseLog {
@@ -313,7 +314,7 @@ impl WorkoutLog {
             .iter_mut()
             .find(|e| barbell(&e.planned.exercise_id))
         {
-            add_ramp(&mut e.sets);
+            add_ramp(&mut e.sets, athlete.units);
         }
         Self {
             started_ms: now_ms,
@@ -359,7 +360,7 @@ impl WorkoutLog {
             .enumerate()
             .any(|(i, e)| i != ei && e.sets.iter().any(|s| s.kind == SetKind::Warmup));
         if first == Some(ei) && !warm_elsewhere {
-            add_ramp(&mut self.exercises[ei].sets);
+            add_ramp(&mut self.exercises[ei].sets, athlete.units);
         }
     }
 
@@ -582,10 +583,10 @@ pub fn fmt_kg(kg: f32) -> String {
     }
 }
 
-/// "60 kg × 8", or "12 reps" for bodyweight sets.
-pub fn fmt_set(set: &SetLog) -> String {
+/// "60 kg × 8" or "135 lb × 8", or "12 reps" for bodyweight sets.
+pub fn fmt_set(set: &SetLog, units: Units) -> String {
     if set.weight_kg > 0.0 {
-        format!("{} kg × {}", fmt_kg(set.weight_kg), set.reps)
+        format!("{} × {}", units.text(set.weight_kg), set.reps)
     } else {
         format!("{} reps", set.reps)
     }
@@ -594,7 +595,7 @@ pub fn fmt_set(set: &SetLog) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plates::{PLATES_KG, ramp};
+    use crate::plates::{BAR_KG, PLATES_KG, ramp};
 
     #[test]
     fn minutes_round_from_start_to_finish() {
@@ -845,7 +846,7 @@ mod tests {
         let d = WorkoutLog::start(&session, 0, &history, &a, WEEK, None, true);
         let work = d.exercises[1].sets.last().unwrap().weight_kg;
         assert!(work < 100.0);
-        assert_eq!(warm_ups(&d.exercises[1]), ramp(work, &PLATES_KG));
+        assert_eq!(warm_ups(&d.exercises[1]), ramp(work, BAR_KG, &PLATES_KG));
 
         // A first time on the lift has no weight yet, so no ramp.
         let w = WorkoutLog::start(&session, 0, &[], &a, WEEK, None, false);
@@ -884,6 +885,24 @@ mod tests {
                 best_for_reps(&with(&cold), "bench-press", reps)
             );
         }
+    }
+
+    #[test]
+    fn a_session_in_pounds_ramps_from_a_45_lb_bar() {
+        let lb = |w: f32| Units::Imperial.to_kg(w);
+        let (session, mut history) = ramp_session();
+        for s in &mut history[0].exercises[1].sets {
+            s.weight_kg = lb(135.0);
+        }
+        let a = Athlete {
+            units: Units::Imperial,
+            ..Athlete::default()
+        };
+        let w = WorkoutLog::start(&session, 0, &history, &a, WEEK, None, false);
+        assert_eq!(
+            warm_ups(&w.exercises[1]),
+            [(lb(45.0), 8), (lb(95.0), 3), (lb(115.0), 2)]
+        );
     }
 
     #[test]
@@ -1026,10 +1045,10 @@ mod tests {
     #[test]
     fn set_1_well_off_the_target_offers_a_weight_for_the_rest() {
         let (mut e, t) = back_on_bench();
-        assert_eq!(e.first_set_offer(&t), None);
+        assert_eq!(e.first_set_offer(&t, Units::Metric), None);
         log_set_1(&mut e, 0, 5);
         assert_eq!(
-            e.first_set_offer(&t),
+            e.first_set_offer(&t, Units::Metric),
             Some(Offer {
                 weight_kg: 67.5,
                 why: "Set 1: 3 reps short of the target.".into()
@@ -1037,20 +1056,20 @@ mod tests {
         );
         log_set_1(&mut e, 0, 12);
         assert_eq!(
-            e.first_set_offer(&t),
+            e.first_set_offer(&t, Units::Metric),
             Some(Offer {
                 weight_kg: 72.5,
                 why: "Set 1: 4 reps past the target.".into()
             })
         );
         log_set_1(&mut e, 0, 6);
-        assert_eq!(e.first_set_offer(&t), None);
+        assert_eq!(e.first_set_offer(&t, Units::Metric), None);
         let usual = Target {
             step: Step::AddReps,
             ..t
         };
         log_set_1(&mut e, 0, 5);
-        assert_eq!(e.first_set_offer(&usual), None);
+        assert_eq!(e.first_set_offer(&usual, Units::Metric), None);
     }
 
     #[test]
@@ -1067,20 +1086,22 @@ mod tests {
         // Set 1 stays as lifted, and a drop set keeps its own weight.
         assert_eq!(kg, [70.0, 67.5, 67.5, 50.0]);
         assert!(e.sets.iter().all(|s| s.kind != SetKind::Warmup));
-        assert_eq!(e.first_set_offer(&t), None);
+        assert_eq!(e.first_set_offer(&t, Units::Metric), None);
 
         let (mut e, t) = back_on_bench();
         log_set_1(&mut e, 0, 5);
         log_set_1(&mut e, 1, 8);
-        assert_eq!(e.first_set_offer(&t), None);
+        assert_eq!(e.first_set_offer(&t, Units::Metric), None);
     }
 
     #[test]
     fn formats_weights_and_sets() {
         assert_eq!(fmt_kg(60.0), "60");
         assert_eq!(fmt_kg(62.5), "62.5");
-        assert_eq!(fmt_set(&set(60.0, 8, None)), "60 kg × 8");
-        assert_eq!(fmt_set(&set(0.0, 12, None)), "12 reps");
+        assert_eq!(fmt_set(&set(60.0, 8, None), Units::Metric), "60 kg × 8");
+        assert_eq!(fmt_set(&set(0.0, 12, None), Units::Metric), "12 reps");
+        let lb = set(Units::Imperial.to_kg(135.0), 8, None);
+        assert_eq!(fmt_set(&lb, Units::Imperial), "135 lb × 8");
     }
 
     #[test]

@@ -4,9 +4,8 @@
 
 use super::Intent;
 use crate::change::{proposed, visible};
-use crate::coach::{RULES, body, header, last_7_days, name, workout_lines};
+use crate::coach::{body, header, last_7_days, name, rules, workout_lines};
 use crate::data::{AppData, Week};
-use crate::log::fmt_kg;
 use crate::memory::{Decision, Speaker};
 use crate::program::{PlannedExercise, fmt_rest};
 use crate::progression::{Step, next_target};
@@ -26,11 +25,12 @@ pub(super) fn exercise_line(
     now_ms: i64,
 ) -> String {
     let t = next_target(pe, &d.logs, athlete, now_ms);
+    let weight = athlete.units.text(t.weight_kg);
     let next = match t.step {
         Step::Start => "first time".to_string(),
-        Step::Estimate(_) => format!("first time, try {} kg × {}", fmt_kg(t.weight_kg), t.reps),
+        Step::Estimate(_) => format!("first time, try {weight} × {}", t.reps),
         _ if t.weight_kg <= 0.0 => format!("{} reps", t.reps),
-        _ => format!("{} kg × {}", fmt_kg(t.weight_kg), t.reps),
+        _ => format!("{weight} × {}", t.reps),
     };
     format!(
         "- {}: {}×{}–{}, RIR {}–{}, rest {} [next: {next}]",
@@ -79,7 +79,8 @@ fn last_two(out: &mut String, d: &AppData, date: &dyn Fn(i64) -> String) {
         return;
     };
     out.push_str("\n## Last workout\n");
-    workout_lines(out, last, date);
+    let units = d.settings.units;
+    workout_lines(out, last, units, date);
     let before = d
         .logs
         .iter()
@@ -88,7 +89,7 @@ fn last_two(out: &mut String, d: &AppData, date: &dyn Fn(i64) -> String) {
         .find(|w| w.session_name == last.session_name);
     if let Some(before) = before {
         out.push_str("\n## The time before, same session\n");
-        workout_lines(out, before, date);
+        workout_lines(out, before, units, date);
     }
 }
 
@@ -97,16 +98,17 @@ const LIFTS: usize = 6;
 
 /// The planned lifts going up and the stuck ones, when there are any.
 fn lifts(out: &mut String, d: &AppData, now_ms: i64) {
+    let units = d.settings.units;
     let all = trends(d, now_ms);
     let (stuck, moving): (Vec<Trend>, Vec<Trend>) = all.into_iter().partition(|t| t.stalled);
     let up: Vec<String> = moving
         .iter()
-        .filter(|t| t.last.round() > t.first.round())
+        .filter(|t| units.from_kg(t.last).round() > units.from_kg(t.first).round())
         .take(LIFTS)
         .map(|t| {
-            let kg = |v: f32| fmt_kg(v.round());
-            let lift = name(&t.exercise_id);
-            format!("{lift} ({} kg → {} kg)", kg(t.first), kg(t.last))
+            let (lift, unit) = (name(&t.exercise_id), units.weight());
+            let (first, last) = (units.fmt_whole(t.first), units.fmt_whole(t.last));
+            format!("{lift} ({first} {unit} → {last} {unit})")
         })
         .collect();
     let stuck: Vec<&str> = stuck
@@ -149,7 +151,7 @@ pub fn card(
             let _ = writeln!(out, "- [{alias}] {} ({})", n.text, date(n.updated_ms));
         }
     }
-    let _ = writeln!(out, "\n## Rules the app follows\n{RULES}");
+    let _ = writeln!(out, "\n## Rules the app follows\n{}", rules(athlete.units));
     match &d.plan {
         None => out.push_str("\n## Plan\nNo plan made yet.\n"),
         Some(plan) => {
@@ -182,7 +184,7 @@ pub fn card(
     }
     if let Some(active) = &d.active {
         out.push_str("\n## Workout in progress\n");
-        workout_lines(&mut out, active, date);
+        workout_lines(&mut out, active, athlete.units, date);
     }
     out
 }
@@ -232,7 +234,8 @@ mod tests {
     use crate::change::{Change, Tweak};
     use crate::coach::RULES;
     use crate::memory::{ChatMessage, Note};
-    use crate::testkit::{NOW, athlete, date, week};
+    use crate::testkit::{NOW, athlete, athlete_in, date, week};
+    use crate::units::Units;
 
     fn card_for(d: &AppData, intent: Intent) -> String {
         card(d, intent, NOW, week(), &date)
@@ -469,5 +472,55 @@ mod tests {
         let line = exercise_line(&pe, &d, &Athlete::default(), NOW);
         assert!(line.contains("[next: first time, try "), "{line}");
         assert!(line.ends_with(" kg × 10]"), "{line}");
+    }
+
+    /// Three weeks of training in pounds, with a weigh-in and a waist entry.
+    fn in_pounds() -> AppData {
+        let mut d = athlete_in(Units::Imperial, 3, 1);
+        for (id, measure, typed) in [
+            ("a", Measure::Bodyweight, 180.5),
+            ("b", Measure::Waist, 33.5),
+        ] {
+            d.add_body(BodyEntry {
+                id: id.into(),
+                at_ms: NOW,
+                measure,
+                value: measure.to_stored(typed, Units::Imperial),
+                deleted: false,
+            });
+        }
+        d
+    }
+
+    #[test]
+    fn the_card_is_all_pounds() {
+        let d = in_pounds();
+        let mut texts: Vec<String> = Intent::ALL.iter().map(|i| card_for(&d, *i)).collect();
+        let checkin = &texts[Intent::ALL
+            .iter()
+            .position(|i| *i == Intent::Checkin)
+            .unwrap()];
+        assert!(checkin.contains("Bodyweight: 180.5 lb (9 Dec 2026)"));
+        assert!(checkin.contains("Waist: 33.5 in (9 Dec 2026)"));
+        texts.push(crate::coach::context(&d, NOW, week(), &date));
+        for (tool, args) in [
+            ("week_status", "{}"),
+            ("exercise_history", r#"{"exercise":"Bench Press"}"#),
+            ("progress", "{}"),
+        ] {
+            let mut tools = crate::agent::tools::Tools::new(&d);
+            texts.push(tools.run(&d, tool, args, NOW, week(), &date).unwrap());
+        }
+        for t in texts {
+            assert!(t.contains(" lb"), "{t}");
+            assert!(!t.contains(" kg") && !t.contains(" cm"), "{t}");
+        }
+    }
+
+    #[test]
+    fn only_a_card_in_pounds_says_so() {
+        let line = "Weights are in pounds.\n";
+        assert!(card_for(&in_pounds(), Intent::Ask).contains(line));
+        assert!(!card_for(&athlete(3, 1), Intent::Ask).contains(line));
     }
 }
