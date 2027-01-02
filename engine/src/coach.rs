@@ -311,8 +311,9 @@ fn goal_line(d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) -> Option<S
         Aim::LoseWeight => {
             "This goal trains exactly like build muscle: lifting helps keep muscle while dieting (Sardeli et al. 2018), \
             and strength gains hold up while muscle gains shrink (Murphy and Koehler 2022). In a study of 24 athletes, \
-            the group losing about 0.7% of bodyweight a week gained lean mass, and the one losing about 1% did not \
-            (Garthe et al. 2011). The app doesn't plan food: give no calorie numbers or diets."
+            both groups kept their lean mass: the one losing about 0.7% of bodyweight a week gained some, and the one \
+            losing about 1% gained none (Garthe et al. 2011). Name no other rate as safe or backed by research, and \
+            don't turn these into a weight. The app doesn't plan food: give no calorie numbers or diets."
         }
         _ => {
             "This goal trains exactly like build muscle: looking toned means more muscle, less fat, or both, and light \
@@ -764,7 +765,11 @@ mod tests {
         );
         assert!(line.contains("trains exactly like build muscle"), "{line}");
         assert!(
-            line.contains("about 0.7% of bodyweight a week gained lean mass, and the one losing about 1% did not (Garthe et al. 2011)"),
+            line.contains("both groups kept their lean mass: the one losing about 0.7% of bodyweight a week gained some, and the one losing about 1% gained none (Garthe et al. 2011)"),
+            "{line}"
+        );
+        assert!(
+            line.contains("Name no other rate as safe or backed by research"),
             "{line}"
         );
         assert!(line.contains("no calorie numbers"), "{line}");
