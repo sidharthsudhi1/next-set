@@ -1600,11 +1600,7 @@ fn WarmUpCard(warm_open: Memo<bool>, moves: Memo<Vec<&'static Move>>) -> impl In
                         <a href="https://doi.org/10.1519/JSC.0b013e3181c643a0" target="_blank" rel="noopener">
                             "Fradkin et al. 2010"
                         </a>
-                        "). Easy cardio first, then moves through a full range, is the order the research recommends: moving warm-ups help strength and power, while long held stretches can sap them ("
-                        <a href="https://doi.org/10.1136/bjsports-2014-094228" target="_blank" rel="noopener">
-                            "McCrary et al. 2015"
-                        </a>
-                        "; "
+                        "). Easy cardio first, then moves through a full range, is the order a 2011 review recommends, as long held stretches can sap performance ("
                         <a href="https://doi.org/10.1007/s00421-011-1879-2" target="_blank" rel="noopener">
                             "Behm and Chaouachi 2011"
                         </a>

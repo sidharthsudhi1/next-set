@@ -802,7 +802,7 @@ fn Rules() -> impl IntoView {
             <h3>"The rules behind your plan"</h3>
             <ul>
                 <li>
-                    "Every muscle at least twice a week. "
+                    "Every muscle at least twice a week. Two or more sessions a week built more strength; using it for every muscle is the app's choice. "
                     <a href="https://acsm.org/resistance-training-guidelines-update-2026/" target="_blank" rel="noopener">
                         "ACSM 2026"
                     </a>
@@ -826,19 +826,23 @@ fn Rules() -> impl IntoView {
                     </a>
                 </li>
                 <li>
-                    "Rest at least 90 s; longer showed no clear extra growth. Heavy strength sets get 3 min. "
+                    "Rest at least 90 s; longer showed no clear extra growth. "
                     <a href="https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full" target="_blank" rel="noopener">
                         "Singer 2024"
                     </a>
+                    " Heavy strength sets get 3 min. "
+                    <a href="https://pubmed.ncbi.nlm.nih.gov/19204579/" target="_blank" rel="noopener">
+                        "ACSM 2009"
+                    </a>
                 </li>
                 <li>
-                    "The last week of each block is a deload: half the sets, about 10% lighter, 2 more reps in reserve. Athletes deload about every 5–6 weeks. "
+                    "The last week of each block is a deload: half the sets, about 10% lighter, 2 more reps in reserve. In a survey, athletes deloaded about every 5–6 weeks; the exact cuts are the app's choice. "
                     <a href="https://doi.org/10.1186/s40798-024-00691-y" target="_blank" rel="noopener">
                         "Rogerson 2024"
                     </a>
                 </li>
                 <li>
-                    "A rough day (two poor answers before a session) takes one set off each exercise and keeps the weights. "
+                    "A rough day (two poor answers before a session) takes one set off each exercise and keeps the weights. That cut is the app's choice; too little sleep lowers strength in compound lifts. "
                     <a href="https://doi.org/10.1016/j.jsams.2018.01.012" target="_blank" rel="noopener">
                         "Knowles 2018"
                     </a>
