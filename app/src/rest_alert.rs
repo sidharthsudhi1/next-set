@@ -302,7 +302,7 @@ impl RestAlerts {
                 (None, Some(line)) => ("Up next".to_string(), line),
                 (None, None) => (
                     "All sets logged".to_string(),
-                    "Open Next Set to finish.".to_string(),
+                    "Open Zero-One to finish.".to_string(),
                 ),
             })
         });
@@ -383,10 +383,10 @@ pub fn RestAlertsCard() -> impl IntoView {
     let note = move || match shows.get() {
         Shows::NoServer => "Rest alerts need the coach server, which isn't set up in this build.",
         Shows::Unsupported => {
-            "This browser can't show alerts. On an iPhone, add Next Set to your Home Screen and open it from there."
+            "This browser can't show alerts. On an iPhone, add Zero-One to your Home Screen and open it from there."
         }
         Shows::Blocked => {
-            "Notifications are off for Next Set. Turn them on in your phone's Settings, then come back here."
+            "Notifications are off for Zero-One. Turn them on in your phone's Settings, then come back here."
         }
         Shows::NoCode => {
             "Rest alerts go through your coach server, so they need your access code. Enter it in the Coach tab."

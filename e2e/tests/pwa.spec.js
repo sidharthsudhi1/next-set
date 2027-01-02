@@ -26,7 +26,7 @@ test('manifest and icons are valid', async ({ page, request }) => {
   await open(page);
   const manifestUrl = new URL(await page.locator('link[rel=manifest]').getAttribute('href'), page.url()).href;
   const manifest = await (await request.get(manifestUrl)).json();
-  expect(manifest).toMatchObject({ name: 'Next Set', display: 'standalone', start_url: './', scope: './' });
+  expect(manifest).toMatchObject({ name: 'Zero-One', display: 'standalone', start_url: './', scope: './' });
   expect(manifest.icons.map((i) => `${i.sizes} ${i.purpose}`).sort()).toEqual(['192x192 any', '512x512 any', '512x512 maskable']);
   for (const icon of manifest.icons) {
     const res = await request.get(new URL(icon.src, manifestUrl).href);

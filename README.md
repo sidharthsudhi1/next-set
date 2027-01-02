@@ -2,7 +2,7 @@
 
 <img src="app/icons/icon.svg" width="88" alt="">
 
-# Next Set
+# Zero-One
 
 **A digital personal trainer that works offline.**<br>
 It plans your week from published research, sets every weight, and runs the workout with you.
@@ -161,7 +161,7 @@ Cloud backup uses the same Worker. The app encrypts all its data on the phone (A
 
 ## Rest alerts
 
-When a rest ends, your phone alerts you with the next set, even when it's locked or another app is open. Turn alerts on in Settings, or when your first workout asks. They come from your coach server, so you need the coach (above) and signal at the gym. Without signal you still get the beep in the app. On an iPhone, alerts need iOS 16.4 or later, and you must open Next Set from its Home Screen icon. If the app is on screen as a rest ends, you get the beep and no alert.
+When a rest ends, your phone alerts you with the next set, even when it's locked or another app is open. Turn alerts on in Settings, or when your first workout asks. They come from your coach server, so you need the coach (above) and signal at the gym. Without signal you still get the beep in the app. On an iPhone, alerts need iOS 16.4 or later, and you must open Zero-One from its Home Screen icon. If the app is on screen as a rest ends, you get the beep and no alert.
 
 <details>
 <summary><b>Android notifications, and how alerts are sent</b></summary>
