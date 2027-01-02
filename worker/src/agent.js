@@ -35,7 +35,7 @@ export const TOOLS_BY_INTENT = {
 // its change parser reads. A test keeps the two equal.
 const NAMES = {
   kinds: ['week', 'plan', 'swap', 'deload', 'new block'],
-  goals: ['muscle', 'strength'],
+  goals: ['muscle', 'strength', 'lose weight', 'tone up'],
   equipment: ['Barbell', 'Dumbbells', 'Cable station', 'Machines', 'Pull-up bar', 'Bench'],
   muscles: ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs'],
   joints: ['Shoulders', 'Elbows', 'Wrists', 'Lower back', 'Knees'],
@@ -88,7 +88,7 @@ export const TOOLS = [
         description: 'week only: the sessions in the whole week, done ones included, when the athlete gives that total. Give it instead of days.',
       },
       minutes: { type: 'integer', minimum: 30, maximum: 120 },
-      goal: { type: 'string', enum: NAMES.goals },
+      goal: { type: 'string', enum: NAMES.goals, description: 'lose weight and tone up train exactly like muscle; they change what Progress shows.' },
       weekly_sets: { type: 'integer', minimum: 10, maximum: 20 },
       equipment: list(NAMES.equipment, 'The equipment the athlete has.'),
       focus: list(NAMES.muscles, 'Muscles to give priority.'),

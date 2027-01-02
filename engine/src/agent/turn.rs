@@ -270,6 +270,14 @@ impl Turn {
         }
     }
 
+    /// The symptom that rules out a change: in the question, or in the
+    /// athlete's message before it, so a "yes" to a swap the coach offered
+    /// then doesn't get one.
+    fn red_flag(&self) -> Option<&'static str> {
+        let before = self.history.iter().rev().find(|m| m["role"] == "user");
+        lint::red_flag(&self.question).or_else(|| lint::red_flag(before?["content"].as_str()?))
+    }
+
     fn event(&mut self, phase: &str, tool: Option<&str>, ok: bool, detail: impl Into<String>) {
         self.trace.push(Event {
             phase: phase.into(),
@@ -368,7 +376,15 @@ impl Turn {
             .push(json!({ "role": "assistant", "content": null, "tool_calls": echoed }));
         let mut label = String::new();
         for (id, name, args) in &calls {
-            let (ok, text) = match self.tools.run(d, name, args, now_ms, week, date) {
+            let red = self.red_flag().filter(|_| name == "propose_change");
+            let ran = match red {
+                // A card to apply would undercut "stop and see a doctor".
+                Some(flag) => Err(format!(
+                    "No change can be proposed: the athlete wrote \"{flag}\". Tell them to stop training and see a doctor or other health professional first, and offer no change until then. If they say they have been cleared, tell them to ask again for the change."
+                )),
+                None => self.tools.run(d, name, args, now_ms, week, date),
+            };
+            let (ok, text) = match ran {
                 Ok(text) => (true, text),
                 Err(text) => (false, text),
             };
@@ -406,8 +422,9 @@ impl Turn {
         );
         let intent = self.intent.unwrap_or(Intent::Change);
         // "Tap Apply" is true while an earlier card waits, so that card comes
-        // along with this reply.
+        // along with this reply, unless the athlete needs a doctor first.
         if self.tools.proposal().is_none()
+            && self.red_flag().is_none()
             && lint::points_to_card(&self.draft)
             && let Some(p) = waiting_proposal(d, week)
         {
@@ -1055,6 +1072,93 @@ mod tests {
             run.done().reply,
             format!("{SAFETY}\n\nUse a lighter weight.")
         );
+    }
+
+    #[test]
+    fn no_change_goes_with_a_red_flag() {
+        const SWAP: &str = r#"{"change":"swap","from":"Bench Press","to":"Machine Chest Press"}"#;
+        const SEE: &str = "Please stop training and see a doctor before your next session.";
+        let d = athlete(3, 1);
+        let propose = |question: &str| {
+            let mut run = Run::start(Mode::Chat, question, &d);
+            run.ok(&d, route("change"));
+            run.tools(&d, &[("propose_change", SWAP)]);
+            run.ok(&d, text(SEE));
+            run.ok(&d, pass());
+            run.done().clone()
+        };
+        assert!(propose("My shoulder aches when I bench.").change.is_some());
+        let o = propose("I get chest pain and feel dizzy when I bench.");
+        assert_eq!(o.change, None);
+        assert_eq!(o.reply, SEE);
+        let refused = o.trace.iter().find(|e| e.phase == "tool").unwrap();
+        assert!(
+            !refused.ok && refused.detail.contains("chest pain"),
+            "{refused:?}"
+        );
+
+        // Nor does an earlier change come along, though it still waits.
+        let d = waiting_deload(NOW - 60_000);
+        let mut run = Run::start(Mode::Chat, "I feel dizzy. Apply it for me.", &d);
+        run.ok(&d, route("change"));
+        run.ok(&d, text(&format!("{SEE} {TAP_IT}")));
+        assert_eq!(run.call().step, Step::Act, "L5 asks for a revision");
+        run.ok(&d, text(SEE));
+        run.ok(&d, pass());
+        assert_eq!(run.done().change, None);
+    }
+
+    /// Two eval replies to chest pain ended "Would you like me to propose a
+    /// swap now?" (2 Jan 2027), and "yes" names no symptom.
+    #[test]
+    fn nor_does_a_change_go_with_the_message_right_after_a_red_flag() {
+        const REPLY: &str = "Please see a doctor before you train again.";
+        let mut d = athlete(3, 1);
+        let say = |d: &mut AppData, id: &str, from, text: &str| {
+            d.coach.add_message(ChatMessage {
+                id: id.into(),
+                at_ms: NOW - 60_000 + id.len() as i64,
+                from,
+                text: text.into(),
+            });
+        };
+        let propose = |d: &AppData| {
+            let mut run = Run::start(Mode::Chat, "Yes, swap it now.", d);
+            run.ok(d, route("change"));
+            run.tools(d, &[("propose_change", r#"{"change":"deload"}"#)]);
+            run.ok(d, text(REPLY));
+            run.ok(d, pass());
+            run.done().clone()
+        };
+        say(
+            &mut d,
+            "a",
+            Speaker::Athlete,
+            "I get chest pain when I bench.",
+        );
+        say(
+            &mut d,
+            "bb",
+            Speaker::Coach,
+            "See a doctor. Propose a swap now?",
+        );
+        let o = propose(&d);
+        assert_eq!(o.change, None);
+        let refused = o.trace.iter().find(|e| e.phase == "tool").unwrap();
+        assert!(
+            !refused.ok && refused.detail.contains("ask again"),
+            "{refused:?}"
+        );
+
+        // Asked again, it goes through: the person may have been cleared.
+        say(&mut d, "ccc", Speaker::Athlete, "My doctor cleared me.");
+        say(
+            &mut d,
+            "dddd",
+            Speaker::Coach,
+            "Good. Ask again for the swap.",
+        );
+        assert!(propose(&d).change.is_some());
     }
 
     #[test]

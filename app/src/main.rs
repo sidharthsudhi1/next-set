@@ -7,6 +7,7 @@ mod coach_tab;
 mod data_tab;
 mod exercise_sheet;
 mod fx;
+mod height;
 mod icons;
 mod plan_tab;
 mod progress_tab;
