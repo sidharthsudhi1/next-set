@@ -940,6 +940,43 @@ fn unit_word(m: Measure, units: Units) -> &'static str {
     }
 }
 
+/// A typed measurement as stored, or what to enter instead.
+pub fn read_measure(text: &str, m: Measure, units: Units) -> Result<f32, String> {
+    text.trim()
+        .replace(',', ".")
+        .parse::<f32>()
+        .map(|v| m.to_stored(v, units))
+        .ok()
+        .filter(|v| m.valid(*v))
+        .ok_or_else(|| {
+            format!(
+                "Enter your {} in {}, like {}.",
+                m.name().to_lowercase(),
+                unit_word(m, units),
+                match (m, units) {
+                    (Measure::Bodyweight, Units::Metric) => "80.5",
+                    (Measure::Bodyweight, Units::Imperial) => "177.5",
+                    (_, Units::Metric) => "84",
+                    (_, Units::Imperial) => "33",
+                }
+            )
+        })
+}
+
+/// A typed year of birth, `None` when left empty, or what to enter instead.
+pub fn read_birth_year(text: &str) -> Result<Option<u16>, &'static str> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let year = js_sys::Date::new_0().get_full_year();
+    let likely = year.saturating_sub(100)..=year.saturating_sub(10);
+    match text.parse::<u16>() {
+        Ok(y) if likely.contains(&u32::from(y)) => Ok(Some(y)),
+        _ => Err("Enter the year you were born, like 1990."),
+    }
+}
+
 #[component]
 fn Body() -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
@@ -950,14 +987,8 @@ fn Body() -> impl IntoView {
     let add = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let m = measure.get_untracked();
-        let parsed = value
-            .get_untracked()
-            .trim()
-            .replace(',', ".")
-            .parse::<f32>()
-            .map(|v| m.to_stored(v, units));
-        match parsed {
-            Ok(stored) if m.valid(stored) => {
+        match value.with_untracked(|text| read_measure(text, m, units)) {
+            Ok(stored) => {
                 state.update(|d| {
                     d.add_body(BodyEntry {
                         id: new_id(),
@@ -970,17 +1001,7 @@ fn Body() -> impl IntoView {
                 value.set(String::new());
                 error.set(None);
             }
-            _ => error.set(Some(format!(
-                "Enter your {} in {}, like {}.",
-                m.name().to_lowercase(),
-                unit_word(m, units),
-                match (m, units) {
-                    (Measure::Bodyweight, Units::Metric) => "80.5",
-                    (Measure::Bodyweight, Units::Imperial) => "177.5",
-                    (_, Units::Metric) => "84",
-                    (_, Units::Imperial) => "33",
-                }
-            ))),
+            Err(why) => error.set(Some(why)),
         }
     };
     let cards = move || {
@@ -1053,22 +1074,12 @@ fn AboutYou() -> impl IntoView {
         state.with_untracked(|d| d.settings.born.map(|y| y.to_string()).unwrap_or_default()),
     );
     let error = RwSignal::new(None::<&'static str>);
-    let save_born = move |_| {
-        let text = born.get_untracked();
-        let text = text.trim();
-        let year = js_sys::Date::new_0().get_full_year();
-        let likely = year.saturating_sub(100)..=year.saturating_sub(10);
-        match text.parse::<u16>() {
-            _ if text.is_empty() => {
-                state.update(|d| d.settings.born = None);
-                error.set(None);
-            }
-            Ok(y) if likely.contains(&u32::from(y)) => {
-                state.update(|d| d.settings.born = Some(y));
-                error.set(None);
-            }
-            _ => error.set(Some("Enter the year you were born, like 1990.")),
+    let save_born = move |_| match born.with_untracked(|text| read_birth_year(text)) {
+        Ok(year) => {
+            state.update(|d| d.settings.born = year);
+            error.set(None);
         }
+        Err(why) => error.set(Some(why)),
     };
     view! {
         <section class="card body-form about-you">
