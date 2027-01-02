@@ -570,6 +570,23 @@ h2.list-head {
   grid-column: auto;
 }
 
+.setup .units {
+  margin: 10px 0;
+  font-weight: 500;
+}
+
+.setup .units .seg {
+  margin: 4px 0 0;
+}
+
+.starting h3 {
+  margin: 16px 0 4px;
+}
+
+.starting p {
+  margin: 0 0 4px;
+}
+
 .sess-head {
   display: flex;
   align-items: flex-start;

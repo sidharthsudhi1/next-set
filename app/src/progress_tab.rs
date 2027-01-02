@@ -9,6 +9,7 @@ use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{Ticker, fmt_int, set_word};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
+use crate::units::units;
 use crate::workout_tab::ask_coach;
 use crate::{fmt_date, local_week, now_ms, scroll_to_top};
 use engine::body::{BodyEntry, Measure, series};
@@ -19,6 +20,7 @@ use engine::log::{
     logged_exercise_ids, sets_done, volume_kg, week_streak,
 };
 use engine::standards::Sex;
+use engine::units::Units;
 use engine::volume::{fmt_sets, logged_volume, sets};
 use leptos::prelude::*;
 use wasm_bindgen::JsValue;
@@ -57,9 +59,9 @@ fn name(id: &str) -> &'static str {
     exercise(id).map_or("Unknown exercise", |e| e.name)
 }
 
-fn e1rm_text(h: &HistoryEntry) -> String {
+fn e1rm_text(h: &HistoryEntry, units: Units) -> String {
     if h.e1rm > 0.0 {
-        format!("est. max {} kg", fmt_kg(h.e1rm.round()))
+        format!("est. max {} {}", units.fmt_whole(h.e1rm), units.weight())
     } else {
         String::new()
     }
@@ -210,6 +212,7 @@ fn headline(d: &AppData) -> Option<impl IntoView + use<>> {
     let planned = d.plan.as_ref().map_or(0, |p| p.sessions.len());
     let this_count = weeks.iter().filter(|w| **w == this_week).count();
     let streak = week_streak(&weeks, this_week);
+    let units = d.settings.units;
     let kg_week: f32 = d
         .logs
         .iter()
@@ -274,7 +277,14 @@ fn headline(d: &AppData) -> Option<impl IntoView + use<>> {
             )}
             {stat("Week streak", i64::from(streak), None)}
             {stat("Workouts", d.logs.len() as i64, None)}
-            {stat("Kg, last 7 days", kg_week.round() as i64, None)}
+            {stat(
+                match units {
+                    Units::Metric => "Kg, last 7 days",
+                    Units::Imperial => "Lb, last 7 days",
+                },
+                units.from_kg(kg_week).round() as i64,
+                None,
+            )}
         </section>
         {configured()
             .then(|| {
@@ -519,6 +529,7 @@ fn Workouts(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> impl I
                 }
                 .into_any();
             }
+            let units = d.settings.units;
             let total = d.logs.len();
             let shown = if show_all.get() {
                 total
@@ -533,15 +544,15 @@ fn Workouts(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> impl I
                 .map(|w| {
                     let ms = w.started_ms;
                     let date = fmt_date(ms);
-                    let kg = volume_kg(w).round();
+                    let volume = units.from_kg(volume_kg(w)).round();
                     let mut meta = date.clone();
                     if let Some(min) = w.minutes().filter(|&m| m > 0) {
                         meta.push_str(&format!(" · {min} min"));
                     }
                     let sets = sets_done(w);
                     meta.push_str(&format!(" · {sets} {}", set_word(sets)));
-                    if kg > 0.0 {
-                        meta.push_str(&format!(" · {} kg", fmt_int(kg as i64)));
+                    if volume > 0.0 {
+                        meta.push_str(&format!(" · {} {}", fmt_int(volume as i64), units.weight()));
                     }
                     if w.deload {
                         meta.push_str(" · deload");
@@ -594,6 +605,7 @@ fn EditWorkout(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> imp
     }) else {
         return ().into_any();
     };
+    let units = state.with_untracked(|d| d.settings.units);
     let started = log.started_ms;
     let title = format!("{}, {}", log.session_name, fmt_date(started));
     let draft = RwSignal::new(log);
@@ -630,12 +642,12 @@ fn EditWorkout(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> imp
                                 <input
                                     type="text"
                                     inputmode="decimal"
-                                    aria-label="Weight in kg"
-                                    value=fmt_kg(s.weight_kg)
+                                    aria-label=format!("Weight in {}", units.weight())
+                                    value=units.fmt(s.weight_kg)
                                     on:input:target=move |ev| {
                                         let text = ev.target().value().replace(',', ".");
-                                        let kg = if text.trim().is_empty() { Ok(0.0) } else { text.trim().parse::<f32>() };
-                                        if let Ok(kg) = kg
+                                        let typed = if text.trim().is_empty() { Ok(0.0) } else { text.trim().parse::<f32>() };
+                                        if let Ok(kg) = typed.map(|w| units.to_kg(w))
                                             && kg.is_finite()
                                             && (0.0..=1000.0).contains(&kg)
                                         {
@@ -674,7 +686,7 @@ fn EditWorkout(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> imp
                         <h4>{ex_name}</h4>
                         <div class="edit-head" aria-hidden="true">
                             <span>"Set"</span>
-                            <span>"kg"</span>
+                            <span>{units.weight()}</span>
                             <span>"Reps"</span>
                             <span></span>
                         </div>
@@ -742,6 +754,7 @@ fn sparkline(entries: &[HistoryEntry]) -> Option<impl IntoView + use<>> {
 }
 
 fn lift_list(d: &AppData, lift: RwSignal<Option<String>>) -> impl IntoView + use<> {
+    let units = d.settings.units;
     let ids = logged_exercise_ids(&d.logs);
     let empty = ids
         .is_empty()
@@ -750,7 +763,7 @@ fn lift_list(d: &AppData, lift: RwSignal<Option<String>>) -> impl IntoView + use
         .into_iter()
         .map(|id| {
             let entries = exercise_history(&d.logs, &id);
-            let latest = entries.last().map(e1rm_text).unwrap_or_default();
+            let latest = entries.last().map(|h| e1rm_text(h, units)).unwrap_or_default();
             let count = match entries.len() {
                 1 => "1 workout".to_string(),
                 n => format!("{n} workouts"),
@@ -796,19 +809,21 @@ fn lift_page(d: &AppData, id: &str, lift: RwSignal<Option<String>>) -> impl Into
             </button>
         }
     });
+    let units = d.settings.units;
     let entries = exercise_history(&d.logs, id);
     let maxes: Vec<f32> = entries
         .iter()
-        .map(|h| h.e1rm)
+        .map(|h| units.from_kg(h.e1rm))
         .filter(|v| *v > 0.0)
         .collect();
     let chart = line_chart(
         &maxes,
         match (maxes.first(), maxes.last()) {
             (Some(a), Some(b)) => format!(
-                "Estimated max went from {} to {} kg over {} workouts.",
+                "Estimated max went from {} to {} {} over {} workouts.",
                 fmt_kg(a.round()),
                 fmt_kg(b.round()),
+                units.weight(),
                 maxes.len()
             ),
             _ => String::new(),
@@ -819,9 +834,9 @@ fn lift_page(d: &AppData, id: &str, lift: RwSignal<Option<String>>) -> impl Into
     let big = entries.last().map(|h| {
         if h.e1rm > 0.0 {
             view! {
-                {fmt_kg(h.e1rm.round())}
+                {units.fmt_whole(h.e1rm)}
                 " "
-                <small>"kg"</small>
+                <small>{units.weight()}</small>
             }
             .into_any()
         } else {
@@ -847,14 +862,14 @@ fn lift_page(d: &AppData, id: &str, lift: RwSignal<Option<String>>) -> impl Into
                 } else {
                     format!("{reps} reps")
                 };
-                let (kg, date) = match best {
-                    Some((kg, ms)) => (format!("{} kg", fmt_kg(kg)), fmt_date(ms)),
+                let (weight, date) = match best {
+                    Some((kg, ms)) => (units.text(kg), fmt_date(ms)),
                     None => ("–".to_string(), String::new()),
                 };
                 view! {
                     <li>
                         <span class="k">{label}</span>
-                        <span class="v">{kg}</span>
+                        <span class="v">{weight}</span>
                         <span class="muted">{date}</span>
                     </li>
                 }
@@ -868,7 +883,6 @@ fn lift_page(d: &AppData, id: &str, lift: RwSignal<Option<String>>) -> impl Into
             </section>
         }
     });
-    let units = d.settings.units;
     let history = entries
         .iter()
         .rev()
@@ -881,7 +895,7 @@ fn lift_page(d: &AppData, id: &str, lift: RwSignal<Option<String>>) -> impl Into
                 <li>
                     <span>{fmt_date(h.started_ms)}</span>
                     <span>{best}</span>
-                    <span class="muted">{e1rm_text(h)}</span>
+                    <span class="muted">{e1rm_text(h, units)}</span>
                 </li>
             }
         })
@@ -919,44 +933,76 @@ fn lift_page(d: &AppData, id: &str, lift: RwSignal<Option<String>>) -> impl Into
     }
 }
 
+/// The unit in a sentence: "Value in in" would read badly.
+fn unit_word(m: Measure, units: Units) -> &'static str {
+    match m.unit(units) {
+        "in" => "inches",
+        unit => unit,
+    }
+}
+
+/// A typed measurement as stored, or what to enter instead.
+pub fn read_measure(text: &str, m: Measure, units: Units) -> Result<f32, String> {
+    text.trim()
+        .replace(',', ".")
+        .parse::<f32>()
+        .map(|v| m.to_stored(v, units))
+        .ok()
+        .filter(|v| m.valid(*v))
+        .ok_or_else(|| {
+            format!(
+                "Enter your {} in {}, like {}.",
+                m.name().to_lowercase(),
+                unit_word(m, units),
+                match (m, units) {
+                    (Measure::Bodyweight, Units::Metric) => "80.5",
+                    (Measure::Bodyweight, Units::Imperial) => "177.5",
+                    (_, Units::Metric) => "84",
+                    (_, Units::Imperial) => "33",
+                }
+            )
+        })
+}
+
+/// A typed year of birth, `None` when left empty, or what to enter instead.
+pub fn read_birth_year(text: &str) -> Result<Option<u16>, &'static str> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let year = js_sys::Date::new_0().get_full_year();
+    let likely = year.saturating_sub(100)..=year.saturating_sub(10);
+    match text.parse::<u16>() {
+        Ok(y) if likely.contains(&u32::from(y)) => Ok(Some(y)),
+        _ => Err("Enter the year you were born, like 1990."),
+    }
+}
+
 #[component]
 fn Body() -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
+    let units = units(state);
     let measure = RwSignal::new(Measure::Bodyweight);
     let value = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
     let add = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let m = measure.get_untracked();
-        let parsed = value
-            .get_untracked()
-            .trim()
-            .replace(',', ".")
-            .parse::<f32>();
-        match parsed {
-            Ok(v) if m.valid(v) => {
+        match value.with_untracked(|text| read_measure(text, m, units.get_untracked())) {
+            Ok(stored) => {
                 state.update(|d| {
                     d.add_body(BodyEntry {
                         id: new_id(),
                         at_ms: now_ms(),
                         measure: m,
-                        value: (v * 10.0).round() / 10.0,
+                        value: stored,
                         deleted: false,
                     })
                 });
                 value.set(String::new());
                 error.set(None);
             }
-            _ => error.set(Some(format!(
-                "Enter your {} in {}, like {}.",
-                m.name().to_lowercase(),
-                m.unit(state.with_untracked(|d| d.settings.units)),
-                if m == Measure::Bodyweight {
-                    "80.5"
-                } else {
-                    "84"
-                }
-            ))),
+            Err(why) => error.set(Some(why)),
         }
     };
     let cards = move || {
@@ -1000,7 +1046,7 @@ fn Body() -> impl IntoView {
                     </select>
                 </label>
                 <label>
-                    {move || format!("Value in {}", measure.get().unit(state.with(|d| d.settings.units)))}
+                    {move || format!("Value in {}", unit_word(measure.get(), units.get()))}
                     <input
                         type="text"
                         inputmode="decimal"
@@ -1029,22 +1075,12 @@ fn AboutYou() -> impl IntoView {
         state.with_untracked(|d| d.settings.born.map(|y| y.to_string()).unwrap_or_default()),
     );
     let error = RwSignal::new(None::<&'static str>);
-    let save_born = move |_| {
-        let text = born.get_untracked();
-        let text = text.trim();
-        let year = js_sys::Date::new_0().get_full_year();
-        let likely = year.saturating_sub(100)..=year.saturating_sub(10);
-        match text.parse::<u16>() {
-            _ if text.is_empty() => {
-                state.update(|d| d.settings.born = None);
-                error.set(None);
-            }
-            Ok(y) if likely.contains(&u32::from(y)) => {
-                state.update(|d| d.settings.born = Some(y));
-                error.set(None);
-            }
-            _ => error.set(Some("Enter the year you were born, like 1990.")),
+    let save_born = move |_| match born.with_untracked(|text| read_birth_year(text)) {
+        Ok(year) => {
+            state.update(|d| d.settings.born = year);
+            error.set(None);
         }
+        Err(why) => error.set(Some(why)),
     };
     view! {
         <section class="card body-form about-you">
@@ -1089,9 +1125,13 @@ fn AboutYou() -> impl IntoView {
 
 /// One measurement: the latest value, the change, a chart and the entries.
 #[component]
-fn MeasureCard(measure: Measure, entries: Vec<BodyEntry>) -> impl IntoView {
+fn MeasureCard(measure: Measure, mut entries: Vec<BodyEntry>) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
-    let unit = measure.unit(state.with_untracked(|d| d.settings.units));
+    let units = state.with_untracked(|d| d.settings.units);
+    let unit = measure.unit(units);
+    for e in &mut entries {
+        e.value = measure.from_stored(e.value, units);
+    }
     let values: Vec<f32> = entries.iter().map(|e| e.value).collect();
     let (first, latest) = (&entries[0], &entries[entries.len() - 1]);
     let change = (entries.len() > 1).then(|| {

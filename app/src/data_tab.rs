@@ -1,10 +1,11 @@
-//! Settings: encrypted cloud backup, the coach's notes, backup files,
+//! Settings: units, encrypted cloud backup, the coach's notes, backup files,
 //! storage status and reset.
 
 use crate::coach::{Coach, configured, endpoint};
 use crate::coach_tab::CodeForm;
 use crate::icons::{Icon, Svg};
 use crate::sync::{Status, Sync};
+use crate::units::UnitsPicker;
 use crate::workout_tab::Summary;
 use crate::{Persisted, RestTimer, Tab, fmt_date, fmt_when, now_ms, storage};
 use engine::data::AppData;
@@ -246,6 +247,14 @@ pub fn DataTab() -> impl IntoView {
     };
 
     view! {
+        <section class="card">
+            <h2 class="card-title">
+                <Svg icon=Icon::Dumbbell />
+                "Units"
+            </h2>
+            <UnitsPicker />
+            <p class="muted">"Past weights stay the same, shown in the unit you pick."</p>
+        </section>
         <CloudBackup />
         <crate::rest_alert::RestAlertsCard />
         <CoachNotes />

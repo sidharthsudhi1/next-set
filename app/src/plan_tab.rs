@@ -2,15 +2,20 @@
 //! (with swaps that last), and the rules behind it.
 
 use crate::body_map::share_map;
+use crate::coach::new_id;
 use crate::exercise_sheet::ExerciseSheet;
 use crate::icons::{Icon, Svg};
+use crate::progress_tab::{read_birth_year, read_measure};
 use crate::sheet::Sheet;
+use crate::units::{UnitsPicker, units};
 use crate::workout_tab::gear;
 use crate::{fmt_length, local_week, now_ms};
 use engine::block::{BLOCK_WEEKS, DELOAD_ADVICE};
+use engine::body::{BodyEntry, Measure, series};
 use engine::catalog::{CATALOG, Equipment, Joint, Muscle, alternatives, exercise, strains};
 use engine::data::AppData;
 use engine::program::{FOCUS_EXTRA, Goal, Plan, Settings, Split, fmt_rest, generate};
+use engine::standards::Sex;
 use engine::volume::{fmt_sets, plan_frequency, plan_volume, session_volume, sets};
 use leptos::prelude::*;
 
@@ -61,11 +66,50 @@ pub fn PlanTab() -> impl IntoView {
     let has_plan = Memo::new(move |_| state.with(|d| d.plan.is_some()));
     // Once there is a plan, the form folds away so the plan comes first.
     let open = RwSignal::new(!has_plan.get_untracked());
+    // Asked before the first plan only; after that they live in Settings and
+    // Progress. A weigh-in already stored isn't asked for again.
+    let units = units(state);
+    let weighed =
+        Memo::new(move |_| state.with(|d| !series(&d.body, Measure::Bodyweight).is_empty()));
+    let born =
+        RwSignal::new(form.with_untracked(|f| f.born.map(|y| y.to_string()).unwrap_or_default()));
+    let bodyweight = RwSignal::new(String::new());
+    let error = RwSignal::new(None::<String>);
     let make_plan = move |_| {
         let mut settings = form.get_untracked();
+        let first = !has_plan.get_untracked();
+        let mut weigh_in = None;
+        if first {
+            match born.with_untracked(|text| read_birth_year(text)) {
+                Ok(year) => settings.born = year,
+                Err(why) => return error.set(Some(why.to_string())),
+            }
+            let text = bodyweight.get_untracked();
+            if !weighed.get_untracked() && !text.trim().is_empty() {
+                match read_measure(&text, Measure::Bodyweight, units.get_untracked()) {
+                    Ok(stored) => weigh_in = Some(stored),
+                    Err(why) => return error.set(Some(why)),
+                }
+            }
+        }
+        error.set(None);
         state.update(|d| {
-            // Swaps are made from the plan, not this form, so keep the latest.
+            // These change outside this form, so keep the latest.
             settings.swaps = d.settings.swaps.clone();
+            settings.units = d.settings.units;
+            if !first {
+                settings.sex = d.settings.sex;
+                settings.born = d.settings.born;
+            }
+            if let Some(value) = weigh_in {
+                d.add_body(BodyEntry {
+                    id: new_id(),
+                    at_ms: now_ms(),
+                    measure: Measure::Bodyweight,
+                    value,
+                    deleted: false,
+                });
+            }
             let mut plan = generate(&settings);
             // A new plan starts a new training block.
             plan.start_week = local_week(now_ms());
@@ -141,6 +185,12 @@ pub fn PlanTab() -> impl IntoView {
                 <p class="muted setup-meta">{move || state.with(|d| describe(&d.settings))}</p>
             </Show>
             <div id="setup-form" hidden=move || !open.get()>
+            <Show when=move || !has_plan.get()>
+                <div class="units">
+                    <span aria-hidden="true">"Units"</span>
+                    <UnitsPicker />
+                </div>
+            </Show>
             <label>
                 "Goal"
                 <select on:change:target=move |ev| {
@@ -346,7 +396,57 @@ pub fn PlanTab() -> impl IntoView {
                     .collect_view()}
             </fieldset>
             </div>
+            <Show when=move || !has_plan.get()>
+                <section class="body-form starting">
+                    <h3>"Your starting weights (optional)"</h3>
+                    <p class="muted">"These give a first weight to try on each lift."</p>
+                    <div class="row">
+                        <label>
+                            "Sex"
+                            <select
+                                prop:value=move || form.with(|f| f.sex.map_or("", Sex::name))
+                                on:change:target=move |ev| {
+                                    let sex = Sex::ALL.into_iter().find(|s| s.name() == ev.target().value());
+                                    form.update(|f| f.sex = sex);
+                                }
+                            >
+                                <option value="">"Not set"</option>
+                                {Sex::ALL
+                                    .into_iter()
+                                    .map(|s| view! { <option value=s.name()>{s.name()}</option> })
+                                    .collect_view()}
+                            </select>
+                        </label>
+                        <label>
+                            "Year of birth"
+                            <input
+                                type="text"
+                                inputmode="numeric"
+                                autocomplete="bday-year"
+                                maxlength="4"
+                                prop:value=move || born.get()
+                                on:input:target=move |ev| born.set(ev.target().value())
+                            />
+                        </label>
+                    </div>
+                    <Show when=move || !weighed.get()>
+                        <div class="row">
+                            <label>
+                                {move || format!("Bodyweight in {}", units.get().weight())}
+                                <input
+                                    type="text"
+                                    inputmode="decimal"
+                                    autocomplete="off"
+                                    prop:value=move || bodyweight.get()
+                                    on:input:target=move |ev| bodyweight.set(ev.target().value())
+                                />
+                            </label>
+                        </div>
+                    </Show>
+                </section>
+            </Show>
             <YourSwaps />
+            <p class="form-error" role="alert">{move || error.get()}</p>
             <button class="primary wide" on:click=make_plan>
                 "Make my plan"
             </button>

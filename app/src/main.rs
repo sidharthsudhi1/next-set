@@ -14,6 +14,7 @@ mod rest_alert;
 mod sheet;
 mod storage;
 mod sync;
+mod units;
 mod workout_tab;
 
 use engine::data::AppData;
@@ -315,6 +316,7 @@ fn App() -> impl IntoView {
         (Tab::Coach, "Coach", Icon::Message),
     ];
     let settings = RwSignal::new(false);
+    let units = units::units(state);
 
     let shell = move || {
         view! {
@@ -330,11 +332,19 @@ fn App() -> impl IntoView {
             </button>
         </header>
         <main>
-            {move || match tab.get() {
-                Tab::Today => view! { <workout_tab::WorkoutTab /> }.into_any(),
-                Tab::Program => view! { <plan_tab::PlanTab /> }.into_any(),
-                Tab::Progress => view! { <progress_tab::ProgressTab /> }.into_any(),
-                Tab::Coach => view! { <coach_tab::CoachTab /> }.into_any(),
+            {move || {
+                let tab = tab.get();
+                // A switch of units builds Today again. The other screens
+                // follow it themselves, so nothing typed there is lost.
+                if tab == Tab::Today {
+                    units.get();
+                }
+                match tab {
+                    Tab::Today => view! { <workout_tab::WorkoutTab /> }.into_any(),
+                    Tab::Program => view! { <plan_tab::PlanTab /> }.into_any(),
+                    Tab::Progress => view! { <progress_tab::ProgressTab /> }.into_any(),
+                    Tab::Coach => view! { <coach_tab::CoachTab /> }.into_any(),
+                }
             }}
         </main>
         <sheet::Sheet open=settings title="Settings">
@@ -389,7 +399,12 @@ fn App() -> impl IntoView {
     };
     view! {
         <Show when=move || active.get() && open.0.get() fallback=shell>
-            <workout_tab::ActiveWorkout />
+            // Built again if the unit changes under it, from another copy of
+            // the app or the cloud.
+            {move || {
+                units.get();
+                view! { <workout_tab::ActiveWorkout /> }
+            }}
         </Show>
         <exercise_sheet::ExerciseInfo />
     }

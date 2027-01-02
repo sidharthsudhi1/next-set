@@ -57,6 +57,13 @@ export async function settings(page) {
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
 }
 
+/** Picks the units in the settings sheet, which must be open. */
+export async function setUnits(page, label) {
+  const choice = page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: label });
+  await choice.click();
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
+}
+
 export async function makePlan(page, { goal, days, minutes, sets, equipment } = {}) {
   await tab(page, 'Program');
   // Once a plan exists, the setup form folds away behind an Edit button.
@@ -123,9 +130,9 @@ export async function doRampSets(page) {
   }
 }
 
-/** Fills one set row and ticks it. */
-export async function logSet(page, index, { kg, reps, rir }) {
-  if (kg !== undefined) await page.getByLabel('Weight in kg').nth(index).fill(String(kg));
+/** Fills one set row and ticks it. `kg` is the number typed, in `unit`. */
+export async function logSet(page, index, { kg, reps, rir, unit = 'kg' }) {
+  if (kg !== undefined) await page.getByLabel(`Weight in ${unit}`).nth(index).fill(String(kg));
   if (reps !== undefined) await page.getByLabel('Reps', { exact: true }).nth(index).fill(String(reps));
   if (rir !== undefined) await page.getByLabel('Reps in reserve').nth(index).fill(String(rir));
   await page.getByRole('button', { name: 'Mark set done' }).nth(index).click();
