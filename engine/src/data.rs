@@ -101,8 +101,9 @@ impl AppData {
     }
 
     /// The parts that merge by "changed last": when this text changes, the
-    /// app stamps `updated_ms`. Settings picked before the first plan don't
-    /// count: a new phone would then win over the plan in the cloud.
+    /// app stamps `updated_ms`. Settings picked and backups exported before
+    /// the first plan don't count: a new phone would then win over the plan in
+    /// the cloud.
     pub fn changed_last_key(&self) -> String {
         let settings = self.plan.as_ref().map(|_| &self.settings);
         serde_json::to_string(&(
@@ -110,7 +111,7 @@ impl AppData {
             &self.plan,
             self.next_session,
             &self.active,
-            self.last_backup_ms,
+            self.plan.as_ref().and(self.last_backup_ms),
             &self.week_plan,
         ))
         .expect("app data always serialises")
@@ -644,7 +645,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_before_the_first_plan_are_no_change() {
+    fn settings_and_exports_before_the_first_plan_are_no_change() {
         // A new phone must not win over the plan in the cloud.
         fn change(s: &mut Settings) {
             s.units = Units::Imperial;
@@ -655,11 +656,15 @@ mod tests {
         let mut new_phone = AppData::default();
         let key = new_phone.changed_last_key();
         change(&mut new_phone.settings);
+        new_phone.last_backup_ms = Some(1);
         assert_eq!(new_phone.changed_last_key(), key);
 
         let mut d = with_plan();
         let key = d.changed_last_key();
         change(&mut d.settings);
+        assert_ne!(d.changed_last_key(), key);
+        let key = d.changed_last_key();
+        d.last_backup_ms = Some(1);
         assert_ne!(d.changed_last_key(), key);
     }
 
