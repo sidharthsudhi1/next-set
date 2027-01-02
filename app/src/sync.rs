@@ -210,8 +210,14 @@ impl Sync {
                 }
                 self.status.set(Status::Done(now_ms()));
             }
-            Some(_) => coach.forget_code(),
-            None => {}
+            code => {
+                if code.is_some() {
+                    coach.forget_code();
+                }
+                // Not stamped as a change: entering the code again has to
+                // bring the cloud's plan back, not empty it.
+                self.known_key.set_value(fresh.changed_last_key());
+            }
         }
         state.set(fresh);
         Ok(())
