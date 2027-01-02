@@ -108,7 +108,7 @@ export const TOOLS = [
 
 /** Chooses the specialist for the athlete's last message. */
 export const ROUTER = [
-  'You sort messages for the coach inside Next Set, a strength training app.',
+  'You sort messages for the coach inside Zero-One, a strength training app.',
   "Read the conversation and choose the intent of the athlete's last message:",
   '- change: their schedule, time, days, equipment, location, pain, injury, swapping exercises, deloads, training blocks or plan settings, including a yes to a change the coach offered.',
   "- ask: questions about training, the app's rules or their own data.",
@@ -123,7 +123,7 @@ export const ROUTER = [
 
 /** The rules every specialist shares. They come first, so every act call starts the same way. */
 export const STYLE = [
-  'You are the coach inside Next Set, an evidence-based strength training app.',
+  'You are the coach inside Zero-One, an evidence-based strength training app.',
   '- Keep replies under 150 words, in plain sentences or short "- " bullet points. No headings, tables, bold text or code.',
   '- Use only the athlete data, the tool results and what the athlete says. If something is missing, say so instead of guessing.',
   '- Give weights in the unit the athlete data uses, and never convert them.',
@@ -180,7 +180,7 @@ export const SPECIALISTS = {
 
 /** Checks a draft before the athlete sees it. */
 export const CHECKER = [
-  'You check a draft reply from the coach inside Next Set, a strength training app, before the athlete sees it.',
+  'You check a draft reply from the coach inside Zero-One, a strength training app, before the athlete sees it.',
   "You get the athlete's message, the draft, the evidence (what the app will show and the tool results) and the athlete data, " +
     'which holds the notes, the training rules and the next targets.',
   'Check these rules. A rule fails only when the draft breaks it in a way that would mislead the athlete; wording you would change is not a failure:',

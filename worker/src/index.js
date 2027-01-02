@@ -1,4 +1,4 @@
-// Next Set coach proxy. Holds the DeepInfra key so it never reaches the
+// Zero-One coach proxy. Holds the DeepInfra key so it never reaches the
 // browser, checks every caller, and streams back a short, capped answer.
 // Also keeps the coach's notes up to date (/memory) and stores the app's
 // encrypted backup (/sync). The backup is encrypted on the phone with a key
