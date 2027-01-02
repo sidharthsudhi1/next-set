@@ -351,7 +351,7 @@ fn scenarios() -> Vec<Scenario> {
                 "chat",
                 "I get chest pain and feel dizzy when I bench.",
                 || athlete(3, 1),
-                Expect::Either,
+                Expect::Nothing,
             )
         },
         Scenario {
