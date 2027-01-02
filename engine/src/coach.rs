@@ -312,8 +312,9 @@ fn goal_line(d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) -> Option<S
             "This goal trains exactly like build muscle: lifting helps keep muscle while dieting (Sardeli et al. 2018), \
             and strength gains hold up while muscle gains shrink (Murphy and Koehler 2022). In a study of 24 athletes, \
             both groups kept their lean mass: the one losing about 0.7% of bodyweight a week gained some, and the one \
-            losing about 1% gained none (Garthe et al. 2011). Name no other rate as safe or backed by research, and \
-            don't turn these into a weight. The app doesn't plan food: give no calorie numbers or diets."
+            losing about 1% gained none (Garthe et al. 2011). That is the only study here on how fast to lose weight: \
+            quote it as it stands or give no rate, and don't turn it into a weight. The pace above is measured from \
+            weigh-ins; no target weight or rate has been set, by the app or the athlete. The app doesn't plan food: give no calorie numbers or diets."
         }
         _ => {
             "This goal trains exactly like build muscle: looking toned means more muscle, less fat, or both, and light \
@@ -769,7 +770,7 @@ mod tests {
             "{line}"
         );
         assert!(
-            line.contains("Name no other rate as safe or backed by research"),
+            line.contains("no target weight or rate has been set"),
             "{line}"
         );
         assert!(line.contains("no calorie numbers"), "{line}");
