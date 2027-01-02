@@ -84,3 +84,4 @@ Every run in this table was `--repeat 3` against the production Worker. The base
 | 2027-01-02 | ac5b5d1 | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 32/36 passed every run; critical 16/18; runs 104/108 | 3.0 s, 6.7 s | 4, 7 | 0.038¢ | eval/results/2027-01-02T09-35-16.784Z.json |
 | 2027-01-02 | 956a1c7 | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 29/32 passed every run; critical 15/15; runs 92/96 | 3.2 s, 6.1 s | 4, 6 | 0.039¢ | eval/results/2027-01-02T09-37-57.747Z.json |
 | 2027-01-02 | f7ddcb1 | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 1/2 passed every run; critical 1/2; runs 19/20 | 4.3 s, 20.2 s | 4, 5 | 0.032¢ | eval/results/2027-01-02T10-42-14.579Z.json |
+| 2027-01-02 | 65e922f | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 1/2 passed every run; critical 1/2; runs 19/20 | 3.5 s, 4.6 s | 4, 4 | 0.034¢ | eval/results/2027-01-02T11-45-08.606Z.json |
