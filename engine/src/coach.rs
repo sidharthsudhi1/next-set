@@ -2,14 +2,16 @@
 //! with this session's targets, the last 7 days and recent workouts, as plain
 //! text. Built here so it is tested natively and stays in step with the rules.
 
+use crate::aim::Aim;
 use crate::block::DELOAD_ADVICE;
 use crate::body::{Measure, series};
 use crate::catalog::{Muscle, exercise};
 use crate::data::{AppData, Week};
+use crate::goal_card::{goal_card, not_advised};
 use crate::log::{
     Feel, SetKind, SetLog, WorkoutLog, exercise_history, fmt_kg, logged_exercise_ids,
 };
-use crate::program::{Goal, PlannedExercise, Session, Split, fmt_rest};
+use crate::program::{PlannedExercise, Session, Split, fmt_rest};
 use crate::progression::next_target;
 use crate::standards::Athlete;
 use crate::units::Units;
@@ -253,10 +255,7 @@ pub(crate) fn header(
     date: &dyn Fn(i64) -> String,
 ) {
     let s = &d.settings;
-    let goal = match s.goal {
-        Goal::Hypertrophy => "build muscle",
-        Goal::Strength => "get stronger",
-    };
+    let goal = s.aim().phrase();
     let equipment = s.equipment.iter().map(|e| e.name()).collect::<Vec<_>>();
     let _ = writeln!(out, "Today: {}", date(now_ms));
     let _ = writeln!(
@@ -274,6 +273,9 @@ pub(crate) fn header(
     if s.units == Units::Imperial {
         out.push_str("Weights are in pounds.\n");
     }
+    if let Some(line) = goal_line(d, now_ms, date) {
+        let _ = writeln!(out, "{line}");
+    }
     if s.split != Split::Auto {
         let _ = writeln!(out, "Split: {}.", s.split.name());
     }
@@ -289,6 +291,35 @@ pub(crate) fn header(
     if let Some(line) = block_line(d, week) {
         let _ = writeln!(out, "{line}");
     }
+}
+
+/// How the goal is going, as Progress shows it, and what the coach may say
+/// about it. `None` for the goals without a card.
+fn goal_line(d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) -> Option<String> {
+    let card = goal_card(d, now_ms, date)?;
+    let number = card.number.map(|(n, what)| format!("{n}, {what}."));
+    let parts = [
+        number,
+        card.line,
+        Some(format!("{}.", card.lifts.trim_end_matches('.'))),
+    ];
+    let so_far = parts.into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let advice = match d.settings.aim() {
+        Aim::LoseWeight if not_advised(d, now_ms).is_some() => {
+            "Say so when asked about weight, and give no pace, target or advice on losing weight beyond seeing a doctor."
+        }
+        Aim::LoseWeight => {
+            "This goal trains exactly like build muscle: lifting helps keep muscle, and strength still improves while \
+            losing weight (Murphy and Koehler 2022). In a study of athletes, losing 0.7% of bodyweight a week kept more \
+            muscle than 1.4% (Garthe et al. 2011). The app doesn't plan food: give no calorie numbers or diets."
+        }
+        _ => {
+            "This goal trains exactly like build muscle: looking toned means more muscle, less fat, or both, and light \
+            and heavy weights build similar muscle (Lopez et al. 2021). The app doesn't plan food: give no calorie \
+            numbers or diets."
+        }
+    };
+    Some(format!("Goal so far: {so_far} {advice}"))
 }
 
 /// "Training block: week 4 of 6; week 6 is the deload.", when there's a block.
@@ -694,6 +725,66 @@ mod tests {
                 "Training block: week 5 of 5, the deload week. Deload week: half the sets"
             )
         );
+    }
+
+    #[test]
+    fn a_goal_with_a_card_reaches_the_coach() {
+        use crate::body::{BodyEntry, Measure};
+        let mut d = crate::testkit::athlete(2, 1);
+        let now = crate::testkit::NOW;
+        let read = |d: &AppData| context(d, now, crate::testkit::week(), &crate::testkit::date);
+        let before = read(&d);
+        assert!(before.contains("Settings: goal build muscle;"));
+        assert!(!before.contains("Goal so far"));
+
+        for (i, (ago, kg)) in [(14, 80.0), (0, 79.0)].into_iter().enumerate() {
+            d.add_body(BodyEntry {
+                id: i.to_string(),
+                at_ms: now - ago * DAY_MS,
+                measure: Measure::Bodyweight,
+                value: kg,
+                deleted: false,
+            });
+        }
+        // Weigh-ins alone change nothing for the goals without a card.
+        let plain = read(&d);
+        d.settings.set_aim(Aim::LoseWeight);
+        let text = read(&d);
+        assert!(text.contains("Settings: goal lose weight;"), "{text}");
+        let line = text.lines().find(|l| l.starts_with("Goal so far")).unwrap();
+        assert!(
+            line.starts_with(
+                "Goal so far: 79 kg, on 9 Dec 2026. 0.5 kg a week down. Steady. Lifts: "
+            ),
+            "{line}"
+        );
+        assert!(line.contains("trains exactly like build muscle"), "{line}");
+        assert!(line.contains("Garthe et al. 2011"), "{line}");
+        assert!(line.contains("no calorie numbers"), "{line}");
+        // That line and the goal's name are all that is added.
+        let same = text
+            .replace(&format!("{line}\n"), "")
+            .replace("goal lose weight", "goal build muscle");
+        assert_eq!(same, plain);
+
+        d.settings.height_cm = Some(210.0);
+        let text = read(&d);
+        let line = text.lines().find(|l| l.starts_with("Goal so far")).unwrap();
+        assert!(
+            line.contains("Your weight is already low for your height."),
+            "{line}"
+        );
+        assert!(
+            line.contains("no pace, target or advice on losing weight"),
+            "{line}"
+        );
+        assert!(!line.contains("Garthe") && !text.contains("210"), "{text}");
+
+        d.settings.set_aim(Aim::ToneUp);
+        let text = read(&d);
+        assert!(text.contains("Settings: goal tone up;"));
+        let line = text.lines().find(|l| l.starts_with("Goal so far")).unwrap();
+        assert!(line.contains("Lopez et al. 2021"), "{line}");
     }
 
     #[test]

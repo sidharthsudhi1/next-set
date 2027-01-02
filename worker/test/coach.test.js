@@ -136,6 +136,7 @@ test('upstream failures come back as 502 without the key', async () => {
 
 test('the rules tell the coach how to propose a change the app can read', () => {
   assert.match(SYSTEM, /<change>JSON<\/change>/);
+  for (const goal of ['muscle', 'strength', 'lose weight', 'tone up']) assert.ok(SYSTEM.includes(`"${goal}"`), goal);
   // Each kind the app's engine reads (engine/src/change.rs).
   for (const kind of ['"week"', '"plan"', '"swap"', '"deload"', '"new block"']) {
     assert.ok(SYSTEM.includes(`{"change":${kind}`), kind);

@@ -3,7 +3,7 @@
 
 use crate::catalog::{Equipment, Joint, Muscle, exercise};
 use crate::change::{Change, Preview, Tweak};
-use crate::program::{Goal, Session, Settings};
+use crate::program::{Session, Settings};
 
 /// What differs between the sessions before and after a change.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -132,14 +132,8 @@ fn in_words(t: &Tweak, s: &Settings) -> Option<String> {
             join(e, Equipment::name, " + ")
         });
     }
-    if let Some(g) = t.goal.filter(|&g| g != s.goal) {
-        return Some(
-            match g {
-                Goal::Hypertrophy => "Build muscle",
-                Goal::Strength => "Get stronger",
-            }
-            .into(),
-        );
+    if let Some(g) = t.goal.filter(|&g| g != s.aim()) {
+        return Some(g.name().into());
     }
     if let Some(f) = t.focus.as_ref().filter(|f| !same(f, &s.focus)) {
         return Some(if f.is_empty() {
@@ -167,10 +161,11 @@ fn in_words(t: &Tweak, s: &Settings) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::aim::Aim;
     use crate::catalog::{Equipment, Joint, Muscle};
     use crate::change::Tweak;
     use crate::data::AppData;
-    use crate::program::{Goal, PlannedExercise};
+    use crate::program::PlannedExercise;
     use crate::testkit::{athlete, week};
 
     fn session(name: &str, exercises: &[(&str, u8)]) -> Session {
@@ -302,7 +297,7 @@ mod tests {
         let plan = |t: Tweak| head(&d, Change::Plan(t));
         assert_eq!(
             plan(Tweak {
-                goal: Some(Goal::Strength),
+                goal: Some(Aim::GetStronger),
                 ..Tweak::default()
             }),
             Headline::Words("Get stronger".into())
