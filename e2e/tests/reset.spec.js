@@ -109,6 +109,32 @@ test.describe('with cloud backup', () => {
     expect(calls.store.box).toBe(box);
   });
 
+  test('entering the code again after an unticked reset brings everything back', async ({ page }) => {
+    const calls = await fakeCoach(page);
+    await open(page);
+    await makePlan(page);
+    await saveCode(page);
+    await logWorkout(page);
+    await settings(page);
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    await expect.poll(async () => calls.store.box && (await openBox(page, calls.store.box)).logs.length).toBe(1);
+    const { plan, next_session } = await stored(page);
+
+    await page.getByRole('button', { name: 'Reset all data' }).click();
+    await page.getByLabel('Also delete the cloud backup').uncheck();
+    await page.getByRole('button', { name: 'Delete everything' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Everything is deleted.' })).toBeVisible();
+    expect((await stored(page)).plan).toBeNull();
+
+    await page.reload();
+    await saveCode(page);
+    await expect.poll(async () => (await stored(page)).logs.length).toBe(1);
+    expect(await stored(page)).toMatchObject({ plan, next_session });
+    await settings(page);
+    await expect(page.locator('.sync-status')).toHaveText(/^Backed up/);
+    expect(await openBox(page, calls.store.box)).toMatchObject({ plan, next_session });
+  });
+
   test("if the cloud copy can't be deleted, nothing is deleted", async ({ page }) => {
     let fail = false;
     await fakeCoach(page, undefined, { sync: () => (fail ? { abort: true } : null) });

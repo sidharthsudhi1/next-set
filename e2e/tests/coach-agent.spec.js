@@ -263,7 +263,8 @@ test.describe('failures', () => {
 });
 
 test.describe('getting an answer after all', () => {
-  test.use({ allowedErrors: [/Failed to load resource|Fetch API cannot load/] });
+  // A sync cut off by the reload logs an error in WebKit.
+  test.use({ allowedErrors: [/Failed to load resource|Fetch API cannot load|access control checks/] });
   const tryAgain = (page) => page.getByRole('button', { name: 'Try again' });
 
   test('one server hiccup in a turn goes unnoticed', async ({ page }) => {

@@ -117,18 +117,22 @@ test('saving the code backs up encrypted, and a new phone restores everything', 
 });
 
 for (const [what, pick] of [
-  ['a unit', async (phone) => {
+  ['picking a unit', async (phone) => {
     await settings(phone);
     await setUnits(phone, 'lb, in');
   }],
-  ['a sex', async (phone) => {
+  ['picking a sex', async (phone) => {
     await tab(phone, 'Progress');
     await phone.getByRole('group', { name: 'Progress views' }).getByRole('button', { name: 'Body' }).click();
     await phone.getByLabel('Sex').selectOption('Female');
     await settings(phone);
   }],
+  ['exporting a backup', async (phone) => {
+    await settings(phone);
+    await Promise.all([phone.waitForEvent('download'), phone.getByRole('button', { name: 'Export backup' }).click()]);
+  }],
 ]) {
-  test(`picking ${what} on a new phone before connecting does not wipe the plan`, async ({ page, browser }) => {
+  test(`${what} on a new phone before connecting does not wipe the plan`, async ({ page, browser }) => {
     const store = { box: null };
     await fakeCoach(page, undefined, { store });
     await open(page);
