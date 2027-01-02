@@ -16,6 +16,7 @@ use crate::{fmt_date, local_week, now_ms, scroll_to_top};
 use engine::body::{BodyEntry, Measure, series};
 use engine::catalog::{Muscle, exercise};
 use engine::data::AppData;
+use engine::goal_card::{GoalCard, goal_card};
 use engine::log::{
     HistoryEntry, RECORD_REPS, WorkoutLog, best_for_reps, exercise_history, fmt_kg, fmt_set,
     logged_exercise_ids, sets_done, volume_kg, week_streak,
@@ -181,7 +182,7 @@ pub fn ProgressTab() -> impl IntoView {
             {parts}
         </div>
         {move || match part.get() {
-            Part::Overview => view! { <Overview editing edit_open /> }.into_any(),
+            Part::Overview => view! { <Overview part editing edit_open /> }.into_any(),
             Part::Lifts => view! { <Lifts lift /> }.into_any(),
             Part::Body => view! { <Body /> }.into_any(),
         }}
@@ -192,13 +193,44 @@ pub fn ProgressTab() -> impl IntoView {
 }
 
 #[component]
-fn Overview(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> impl IntoView {
+fn Overview(
+    part: RwSignal<Part>,
+    editing: RwSignal<Option<i64>>,
+    edit_open: RwSignal<bool>,
+) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
+    let goal = Memo::new(move |_| state.with(|d| goal_card(d, now_ms(), &fmt_date)));
     view! {
+        {move || goal.get().map(|card| goal_tag(card, part))}
         {move || state.with(headline)}
         <MuscleVolume />
         <Calendar />
         <Workouts editing edit_open />
+    }
+}
+
+/// How the goal is going, for the goals with something to follow.
+fn goal_tag(card: GoalCard, part: RwSignal<Part>) -> impl IntoView {
+    let number = card.number.map(|(number, what)| {
+        let (value, unit) = number.split_once(' ').unwrap_or((&number, ""));
+        view! {
+            <p class="tag-num">{value.to_string()} " " <small>{unit.to_string()}</small></p>
+            <p class="tag-sub">{what}</p>
+        }
+    });
+    view! {
+        <section class="goal-card">
+            <div class="tag">
+                <h2>{card.title}</h2>
+                {number}
+                {card.line.map(|line| view! { <p class="goal-line">{line}</p> })}
+                <p class="goal-line">{card.lifts}</p>
+                {card.hint.map(|hint| view! { <p class="tag-sub">{hint}</p> })}
+                <button type="button" on:click=move |_| part.set(Part::Body)>
+                    "Add a measurement"
+                </button>
+            </div>
+        </section>
     }
 }
 
