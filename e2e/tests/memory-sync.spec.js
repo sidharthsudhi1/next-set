@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, open, tab, settings, makePlan, startSession, logSet, stored } from './helpers.js';
+import { test, expect, open, tab, settings, setUnits, makePlan, startSession, logSet, stored } from './helpers.js';
 import { CODE, fakeCoach, saveCode, ask, openChat } from './fake-server.js';
 
 // Routed requests skip the service worker (see coach.spec.js).
@@ -113,6 +113,31 @@ test('saving the code backs up encrypted, and a new phone restores everything', 
   expect(restored.plan.sessions.map((s) => s.name)).toEqual(['Upper A', 'Lower A', 'Upper B', 'Lower B']);
   await tab(phone, 'Today');
   await expect(phone.locator('section.next h2')).toContainText('Lower A');
+  await phone.context().close();
+});
+
+test('picking a unit on a new phone before connecting does not wipe the plan', async ({ page, browser }) => {
+  const store = { box: null };
+  await fakeCoach(page, undefined, { store });
+  await open(page);
+  await makePlan(page, { days: 3 });
+  await saveCode(page);
+  await expect.poll(() => store.box).not.toBeNull();
+
+  const phone = await newPhone(browser);
+  await fakeCoach(phone, undefined, { store });
+  await open(phone);
+  await settings(phone);
+  await setUnits(phone, 'lb, in');
+  await phone.getByLabel('Access code').fill(CODE);
+  await phone.getByRole('button', { name: 'Save code' }).click();
+  await expect(phone.locator('.sync-status')).toHaveText(/^Backed up today at/);
+  expect((await stored(phone)).plan?.sessions).toHaveLength(3);
+
+  await settings(page);
+  await page.getByRole('button', { name: 'Back up now' }).click();
+  await expect(page.locator('.sync-status')).toHaveText(/^Backed up today at/);
+  expect((await stored(page)).plan?.sessions).toHaveLength(3);
   await phone.context().close();
 });
 

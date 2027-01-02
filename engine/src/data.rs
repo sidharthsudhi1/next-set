@@ -6,6 +6,7 @@ use crate::log::WorkoutLog;
 use crate::memory::CoachMemory;
 use crate::program::{Plan, Session, Settings};
 use crate::standards::Athlete;
+use crate::units::Units;
 use serde::{Deserialize, Serialize};
 
 pub const DATA_VERSION: u32 = 1;
@@ -101,10 +102,15 @@ impl AppData {
     }
 
     /// The parts that merge by "changed last": when this text changes, the
-    /// app stamps `updated_ms`.
+    /// app stamps `updated_ms`. A unit picked before the first plan doesn't
+    /// count: a new phone would then win over the plan in the cloud.
     pub fn changed_last_key(&self) -> String {
+        let mut settings = self.settings.clone();
+        if self.plan.is_none() {
+            settings.units = Units::default();
+        }
         serde_json::to_string(&(
-            &self.settings,
+            &settings,
             &self.plan,
             self.next_session,
             &self.active,
@@ -302,7 +308,6 @@ mod tests {
     use super::*;
     use crate::program::generate;
     use crate::standards::{Athlete, Sex};
-    use crate::units::Units;
 
     fn with_plan() -> AppData {
         let settings = Settings::default();
@@ -639,6 +644,20 @@ mod tests {
         let working = || bench.sets.iter().filter(|s| s.counts());
         assert!(working().all(|s| s.weight_kg == 37.5), "{bench:?}");
         assert!(working().all(|s| s.reps == bench.planned.rep_max));
+    }
+
+    #[test]
+    fn a_unit_picked_before_the_first_plan_is_no_change() {
+        // A new phone must not win over the plan in the cloud.
+        let mut new_phone = AppData::default();
+        let key = new_phone.changed_last_key();
+        new_phone.settings.units = Units::Imperial;
+        assert_eq!(new_phone.changed_last_key(), key);
+
+        let mut d = with_plan();
+        let key = d.changed_last_key();
+        d.settings.units = Units::Imperial;
+        assert_ne!(d.changed_last_key(), key);
     }
 
     #[test]
