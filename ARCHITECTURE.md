@@ -1,6 +1,6 @@
 # Architecture
 
-How Next Set is put together, and the rules a change must not break. For setup and the pull request process, see [CONTRIBUTING.md](CONTRIBUTING.md).
+How Zero-One is put together, and the rules a change must not break. For setup and the pull request process, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## The parts
 

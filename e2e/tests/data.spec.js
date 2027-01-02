@@ -16,7 +16,7 @@ test('export downloads exactly what is stored', async ({ page }) => {
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export backup' }).click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/^next-set-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(download.suggestedFilename()).toMatch(/^zero-one-backup-\d{4}-\d{2}-\d{2}\.json$/);
   const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
   expect(exported).toEqual(before);
   await expect(page.getByText('Backup saved.')).toBeVisible();
@@ -73,7 +73,7 @@ test('rejects files that are not backups', async ({ page }) => {
     await expect(msg, f.name).not.toBeEmpty();
     await expect(page.locator('.warn')).toHaveCount(0);
   }
-  await expect(msg).toContainText('Not a Next Set backup');
+  await expect(msg).toContainText('Not a Zero-One backup');
   expect(await stored(page)).toEqual(before);
 });
 

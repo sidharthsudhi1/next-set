@@ -165,7 +165,7 @@ test.describe('when alerts cannot be had', () => {
 
   for (const [why, options, text] of [
     ['the phone has no push (Safari in a tab)', { phone: { supported: false } }, /Home Screen/],
-    ['notifications are blocked', { phone: { permission: 'denied' } }, /Notifications are off for Next Set/],
+    ['notifications are blocked', { phone: { permission: 'denied' } }, /Notifications are off for Zero-One/],
     ['the server has no keys', { server: { status: 501 } }, /isn't set up for rest alerts yet/],
     ['the server is from before rest alerts', { server: { status: 404 } }, /isn't set up for rest alerts yet/],
     ['there is no access code', { code: false }, /access code/],
@@ -183,7 +183,7 @@ test('saying no to the permission request shows how to allow it later', async ({
   await setup(page, { phone: { answer: 'denied' }, plan: false });
   await settings(page);
   await card(page).getByRole('button', { name: 'Turn on' }).click();
-  await expect(card(page)).toContainText(/Notifications are off for Next Set/);
+  await expect(card(page)).toContainText(/Notifications are off for Zero-One/);
   expect((await phone(page)).key).toBe(null);
 });
 

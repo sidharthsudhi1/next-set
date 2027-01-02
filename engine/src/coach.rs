@@ -33,7 +33,7 @@ pub const RULES: &str = "\
 - Train every muscle at least twice a week (ACSM 2026).
 - 10 to 20 hard sets per muscle per week; gains flatten past roughly 12 to 20 (Pelland et al.).
 - End sets 0 to 3 reps short of failure; failure is not required (Refalo 2023).
-- Strength goal: heavy main lifts, 3 sets of 3 to 6 reps, 3 minutes rest (ACSM 2026).
+- Strength goal: heavy main lifts, 3 sets of 3 to 6 reps (ACSM 2026), 3 minutes rest (ACSM 2009).
 - Rest at least 90 seconds between sets (Singer 2024).
 - Weekly volume counts a set fully for its main muscle and half for each helper muscle.
 - Progression: one more rep each session inside the rep range; once every set reaches the top \
@@ -49,9 +49,9 @@ from 65), at most 35% (Bosquet et al. 2013). After a break or on a climb, set 1 
 - Warm-up sets don't count toward volume, records or progression; drop sets count toward volume only.
 - Every workout starts with a general warm-up of about 8 minutes: 5 minutes of easy cardio, then up to \
 three full-range moves for the day's lifts, no long held stretches; warming up improved performance in 79% \
-of measures (Fradkin et al. 2010), and dynamic warm-ups help strength and power (McCrary et al. 2015).
+of measures (Fradkin et al. 2010), and cardio, then dynamic moves, is advised (Behm 2011).
 - Rough day (two of sleep, energy and soreness poor before a session): one set fewer on each exercise, \
-same weights; poor sleep hurts repeated hard sets more than strength itself (Knowles et al. 2018).
+same weights (the app's choice); too little sleep lowers strength (Knowles et al. 2018).
 - Training blocks: the last week of each block is a deload with half the sets, about 10% lighter and \
 2 more reps in reserve, on the usual days; athletes deload about every 5.6 weeks (Rogerson et al. 2024). \
 Deload workouts don't steer progression.
