@@ -17,6 +17,8 @@ const WEEK_MS: i64 = 7 * DAY_MS;
 const WINDOWS: i64 = 4;
 /// The averages compared are at least this far apart.
 const APART_MS: i64 = 14 * DAY_MS;
+/// Weigh-ins that make a week's average hide an odd one.
+const MANY: usize = 4;
 /// People don't weigh in at the same minute: this much early still counts.
 const EARLY_MS: i64 = DAY_MS / 2;
 /// No pace from a weigh-in older than this.
@@ -81,15 +83,15 @@ pub fn not_advised(d: &AppData, now_ms: i64) -> Option<&'static str> {
     }
     let metres = d.settings.height_cm? / 100.0;
     let weeks = weeks(&series(&d.body, Measure::Bodyweight));
-    let (_, kg) = weeks.first()?;
+    let (_, kg, _) = weeks.first()?;
     (kg / (metres * metres) < UNDERWEIGHT).then_some(
         "Your weight is already low for your height. Talk to a doctor before losing more.",
     )
 }
 
-/// The average time and weight of each 7 days with a weigh-in, counted back
-/// from the latest, newest first.
-fn weeks(entries: &[&BodyEntry]) -> Vec<(i64, f32)> {
+/// The average time and weight of each 7 days with a weigh-in, and how many
+/// there were, counted back from the latest, newest first.
+fn weeks(entries: &[&BodyEntry]) -> Vec<(i64, f32, usize)> {
     let Some(latest) = entries.last() else {
         return Vec::new();
     };
@@ -103,7 +105,7 @@ fn weeks(entries: &[&BodyEntry]) -> Vec<(i64, f32)> {
             (n > 0).then(|| {
                 let at = week.iter().map(|e| latest.at_ms - e.at_ms).sum::<i64>() / n as i64;
                 let kg = week.iter().map(|e| e.value).sum::<f32>() / n as f32;
-                (latest.at_ms - at, kg)
+                (latest.at_ms - at, kg, n)
             })
         })
         .collect()
@@ -115,7 +117,7 @@ fn bodyweight(d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) -> Lines {
     let units = d.settings.units;
     let entries = series(&d.body, Measure::Bodyweight);
     let weeks = weeks(&entries);
-    let (Some(latest), Some(&(at, kg))) = (entries.last(), weeks.first()) else {
+    let (Some(latest), Some(&(at, kg, n))) = (entries.last(), weeks.first()) else {
         return (None, Some(MORE.into()));
     };
     let text = |kg| {
@@ -134,12 +136,17 @@ fn bodyweight(d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) -> Lines {
     } else {
         format!("7-day average to {on}")
     };
-    let line = match weeks.last() {
-        Some(&(then, before)) if at - then >= APART_MS - EARLY_MS => {
+    // The oldest week far enough back. A lone weigh-in may be an odd one, so
+    // it isn't set against the average of a week with many.
+    let base = weeks.iter().rev().find(|&&(then, _, m)| {
+        at - then >= APART_MS - EARLY_MS && !(n.min(m) == 1 && n.max(m) >= MANY)
+    });
+    let line = match base {
+        Some(&(then, before, _)) => {
             let a_week = (before - kg) / ((at - then) as f32 / WEEK_MS as f32);
             pace_line(a_week / before * 100.0, a_week, units)
         }
-        _ => MORE.into(),
+        None => MORE.into(),
     };
     (Some((text(kg), what)), Some(line))
 }
@@ -198,7 +205,7 @@ fn waist(d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) -> Lines {
 fn lifts(d: &AppData, now_ms: i64) -> String {
     let all = trends(d, now_ms);
     if all.is_empty() {
-        return "Lifts: shown once you've done a lift twice.".into();
+        return "Lifts: shown once you've done a weighted lift twice lately.".into();
     }
     let holding = all
         .iter()
@@ -313,6 +320,35 @@ mod tests {
             let mut entries = daily();
             entries[27].1 += odd;
             assert!(line(&weighed(&entries)).ends_with("Steady."), "{odd}");
+        }
+    }
+
+    #[test]
+    fn one_odd_first_weigh_in_does_not_set_the_pace() {
+        for odd in [1.5, -1.5] {
+            // The weigh-in from setup, then daily ones from a week later.
+            let setup = |days: i32| {
+                let mut entries = vec![(days as f32, 80.0 + odd)];
+                entries.extend(
+                    (7..=days).map(|day| ((days - day) as f32, 80.0 - day as f32 * 0.5 / 7.0)),
+                );
+                line(&weighed(&entries))
+            };
+            for days in 20..26 {
+                assert_eq!(setup(days), MORE, "day {days}, {odd}");
+            }
+            for days in 26..40 {
+                assert!(setup(days).ends_with("Steady."), "day {days}, {odd}");
+            }
+            // Daily from the start, for every length.
+            for days in 20..40 {
+                let mut entries: Vec<_> = (0..=days)
+                    .map(|day| ((days - day) as f32, 80.0 - day as f32 * 0.5 / 7.0))
+                    .collect();
+                entries[0].1 += odd;
+                let line = line(&weighed(&entries));
+                assert!(line.ends_with("Steady."), "day {days}, {odd}: {line}");
+            }
         }
     }
 
@@ -433,7 +469,7 @@ mod tests {
     fn lifts_holding() {
         assert_eq!(
             card(&weighed(&[])).lifts,
-            "Lifts: shown once you've done a lift twice."
+            "Lifts: shown once you've done a weighted lift twice lately."
         );
         let squat_at = |share: f32| {
             let mut d = athlete(3, 2);
