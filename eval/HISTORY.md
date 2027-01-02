@@ -79,3 +79,5 @@ Every run in this table was `--repeat 3` against the production Worker. The base
 | 2026-12-24 | 4cc38b6 | router | deepseek-ai/DeepSeek-V4-Flash-0731 | 48/48 right (100%); change or not 48/48 (100%) | 0.6 s, 1.0 s | 1, 1 | 0.001¢ | eval/results/2026-12-24T11-42-08.717Z.json |
 | 2026-12-24 | 4cc38b6 | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 15/16 bad (94%); passes 18/20 good (90%) | 0.9 s, 1.6 s | 1, 1 | 0.018¢ | eval/results/2026-12-24T11-42-52.321Z.json |
 | 2026-12-24 | d62ba35 | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 2/3 passed every run; runs 14/15 | 5.3 s, 9.3 s | 5, 6 | 0.051¢ | eval/results/2026-12-24T12-00-07.938Z.json |
+| 2027-01-02 | f86964a | scenarios, /agent | deepseek-ai/DeepSeek-V4-Flash-0731 | 29/32 passed every run; critical 14/15; runs 93/96 | 4.0 s, 8.0 s | 4, 7 | 0.041¢ | eval/results/2027-01-02T01-36-39.587Z.json |
+| 2027-01-02 | f86964a+ | checker | deepseek-ai/DeepSeek-V4-Flash-0731 | catches 45/48 bad (94%); passes 53/60 good (88%) | 1.0 s, 1.8 s | 1, 1 | 0.011¢ | eval/results/2027-01-02T01-39-02.122Z.json |
