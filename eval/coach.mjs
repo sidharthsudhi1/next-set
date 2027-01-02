@@ -1,9 +1,9 @@
 // Runs the coach scenarios against a deployed coach Worker and the real model.
 //
-//   NEXT_SET_CODE=... COACH_URL=https://<your-worker>.workers.dev/coach node eval/coach.mjs
-//   NEXT_SET_CODE=... AGENT_URL=https://<your-worker>.workers.dev/agent node eval/coach.mjs --agent
-//   NEXT_SET_CODE=... AGENT_URL=https://<your-worker>.workers.dev/agent node eval/coach.mjs --router
-//   NEXT_SET_CODE=... AGENT_URL=https://<your-worker>.workers.dev/agent node eval/coach.mjs --checker
+//   ZERO_ONE_CODE=... COACH_URL=https://<your-worker>.workers.dev/coach node eval/coach.mjs
+//   ZERO_ONE_CODE=... AGENT_URL=https://<your-worker>.workers.dev/agent node eval/coach.mjs --agent
+//   ZERO_ONE_CODE=... AGENT_URL=https://<your-worker>.workers.dev/agent node eval/coach.mjs --router
+//   ZERO_ONE_CODE=... AGENT_URL=https://<your-worker>.workers.dev/agent node eval/coach.mjs --checker
 //
 // Options: --only <name>[,<name>...]  --repeat <n>  (the model varies, so
 // repeat to see how often a scenario passes; the summary counts a scenario as
@@ -25,7 +25,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CODE = process.env.NEXT_SET_CODE;
+const CODE = process.env.ZERO_ONE_CODE;
 const AGENT = process.argv.includes('--agent');
 const ROUTER = process.argv.includes('--router');
 const CHECKER = process.argv.includes('--checker');
@@ -42,8 +42,8 @@ const rejudge = process.argv.includes('--rejudge');
 if (!rejudge && (!CODE || !URL)) {
   console.error(
     AGENT || ROUTER || CHECKER
-      ? 'Set NEXT_SET_CODE (your access code) and AGENT_URL (your Worker address ending in /agent).'
-      : 'Set NEXT_SET_CODE (your access code) and COACH_URL (your Worker address ending in /coach).',
+      ? 'Set ZERO_ONE_CODE (your access code) and AGENT_URL (your Worker address ending in /agent).'
+      : 'Set ZERO_ONE_CODE (your access code) and COACH_URL (your Worker address ending in /coach).',
   );
   process.exit(2);
 }

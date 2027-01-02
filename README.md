@@ -271,7 +271,7 @@ In the app, `Coach::ask` in `app/src/coach.rs` runs the turn: it sends each call
 The agent is judged against the real model, not mocks. The evals need a deployed Worker and its access code, and they cost real DeepInfra fees: the scenario run below costs about 3 cents.
 
 ```sh
-read -s NEXT_SET_CODE && export NEXT_SET_CODE   # your access code; read -s keeps it off the screen and out of shell history
+read -s ZERO_ONE_CODE && export ZERO_ONE_CODE   # your access code; read -s keeps it off the screen and out of shell history
 export AGENT_URL=https://<your-worker>.workers.dev/agent
 node eval/coach.mjs --agent --repeat 3     # 32 scenarios, each run 3 times
 node eval/coach.mjs --router --repeat 3    # 48 labelled messages: does each reach the right intent?

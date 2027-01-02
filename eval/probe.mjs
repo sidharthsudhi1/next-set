@@ -1,7 +1,7 @@
 // Checks that the model behind a deployed /agent can do what the agent loop
 // needs, before anything is built on it:
 //
-//   NEXT_SET_CODE=... AGENT_URL=https://<your-worker>.workers.dev/agent node eval/probe.mjs
+//   ZERO_ONE_CODE=... AGENT_URL=https://<your-worker>.workers.dev/agent node eval/probe.mjs
 //
 // Five checks: routing, a propose_change call, a final answer after a tool
 // result, a check verdict, and text with the tools off. The requests are the
@@ -13,12 +13,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const CODE = process.env.NEXT_SET_CODE;
+const CODE = process.env.ZERO_ONE_CODE;
 const AGENT_URL = process.env.AGENT_URL;
 // Must be one of the Worker's ALLOWED_ORIGINS; the local test address is.
 const ORIGIN = process.env.COACH_ORIGIN ?? 'http://localhost:8080';
 if (!CODE || !AGENT_URL) {
-  console.error('Set NEXT_SET_CODE (your access code) and AGENT_URL (your Worker address ending in /agent).');
+  console.error('Set ZERO_ONE_CODE (your access code) and AGENT_URL (your Worker address ending in /agent).');
   process.exit(2);
 }
 
