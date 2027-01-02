@@ -13,7 +13,7 @@ use engine::catalog::{exercise, strains};
 use engine::cues::cues;
 use engine::data::AppData;
 use engine::demos::demo;
-use engine::log::{exercise_history, fmt_kg, fmt_set};
+use engine::log::{exercise_history, fmt_set};
 use engine::program::{PlannedExercise, fmt_rest};
 use engine::progression::Step;
 use engine::warmup;
@@ -182,9 +182,10 @@ fn plan_part(pe: &PlannedExercise, d: &AppData) -> impl IntoView + use<> {
         pe.rir_max,
         fmt_rest(pe.rest_s)
     );
+    let units = d.settings.units;
     let goal = match t.step {
         Step::Start => None,
-        _ if t.weight_kg > 0.0 => Some(format!("Next: {} kg × {}.", fmt_kg(t.weight_kg), t.reps)),
+        _ if t.weight_kg > 0.0 => Some(format!("Next: {} × {}.", units.text(t.weight_kg), t.reps)),
         _ => Some(format!("Next: {} reps.", t.reps)),
     };
     view! {
@@ -193,7 +194,7 @@ fn plan_part(pe: &PlannedExercise, d: &AppData) -> impl IntoView + use<> {
             <p class="plan-dose">{dose}</p>
             <p class="plan-next">
                 {goal.map(|g| view! { <strong>{g}</strong> " " })}
-                {t.reason(&pe, d.settings.units)}
+                {t.reason(&pe, units)}
             </p>
             {deload.then(|| view! { <p class="muted">"Deload week: half the sets and about 10% lighter."</p> })}
         </section>
@@ -208,9 +209,10 @@ fn history_part(id: &str, d: &AppData, see_progress: bool) -> Option<impl IntoVi
     let link = expect_context::<LiftLink>();
     let entries = exercise_history(&d.logs, id);
     let last = entries.last()?;
+    let units = d.settings.units;
     let set = match last.best.rir {
-        Some(r) => format!("{} @ RIR {r}", fmt_set(&last.best, d.settings.units)),
-        None => fmt_set(&last.best, d.settings.units),
+        Some(r) => format!("{} @ RIR {r}", fmt_set(&last.best, units)),
+        None => fmt_set(&last.best, units),
     };
     let best = entries.iter().map(|h| h.e1rm).fold(0.0, f32::max);
     let id = id.to_string();
@@ -230,7 +232,7 @@ fn history_part(id: &str, d: &AppData, see_progress: bool) -> Option<impl IntoVi
                 <dd>{format!("{} · {set}", fmt_date(last.started_ms))}</dd>
                 {(best > 0.0).then(|| view! {
                     <dt>"Best estimated max"</dt>
-                    <dd>{format!("{} kg", fmt_kg(best.round()))}</dd>
+                    <dd>{format!("{} {}", units.fmt_whole(best), units.weight())}</dd>
                 })}
             </dl>
             {see_progress.then(|| view! {

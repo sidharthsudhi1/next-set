@@ -399,7 +399,12 @@ fn App() -> impl IntoView {
     };
     view! {
         <Show when=move || active.get() && open.0.get() fallback=shell>
-            <workout_tab::ActiveWorkout />
+            // Built again if the unit changes under it, from another copy of
+            // the app or the cloud.
+            {move || {
+                units.track();
+                view! { <workout_tab::ActiveWorkout /> }
+            }}
         </Show>
         <exercise_sheet::ExerciseInfo />
     }

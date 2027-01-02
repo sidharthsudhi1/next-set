@@ -20,9 +20,10 @@ use engine::log::{
     Feel, Readiness, SetKind, SetLog, WorkoutLog, e1rm, fmt_kg, last_sets, personal_records,
     sets_done, volume_kg,
 };
-use engine::plates::{BAR_KG, PLATES_KG, on_the_way, per_side};
+use engine::plates::{on_the_way, per_side};
 use engine::program::{PlannedExercise, Session, fmt_rest};
 use engine::progression::{Step, next_target};
+use engine::units::Units;
 use engine::volume::{Volume, logged_volume, session_volume};
 use engine::warmup::{Move, minutes, warm_up};
 use leptos::{
@@ -98,7 +99,12 @@ fn preview_dose(pe: &PlannedExercise, d: &AppData, deload: bool) -> String {
     let t = target(pe, d, deload);
     match t.step {
         Step::Start => format!("{} × {}–{}", pe.sets, pe.rep_min, pe.rep_max),
-        _ if t.weight_kg > 0.0 => format!("{} × {} · {} kg", pe.sets, t.reps, fmt_kg(t.weight_kg)),
+        _ if t.weight_kg > 0.0 => format!(
+            "{} × {} · {}",
+            pe.sets,
+            t.reps,
+            d.settings.units.text(t.weight_kg)
+        ),
         _ => format!("{} × {}", pe.sets, t.reps),
     }
 }
@@ -107,17 +113,18 @@ fn preview_dose(pe: &PlannedExercise, d: &AppData, deload: bool) -> String {
 /// before any history. Returns the number, its unit, and the reps for loaded lifts.
 fn headline(pe: &PlannedExercise, d: &AppData, deload: bool) -> (String, &'static str, Option<u8>) {
     let t = target(pe, d, deload);
+    let units = d.settings.units;
     match t.step {
         Step::Start => (format!("{}–{}", pe.rep_min, pe.rep_max), "reps", None),
-        _ if t.weight_kg > 0.0 => (fmt_kg(t.weight_kg), "kg", Some(t.reps)),
+        _ if t.weight_kg > 0.0 => (units.fmt(t.weight_kg), units.weight(), Some(t.reps)),
         _ => (t.reps.to_string(), "reps", None),
     }
 }
 
 /// "62.5 kg × 8", or "8 reps" without a weight.
-fn dose(kg: f32, reps: u8) -> String {
+fn dose(kg: f32, reps: u8, units: Units) -> String {
     if kg > 0.0 {
-        format!("{} kg × {reps}", fmt_kg(kg))
+        format!("{} × {reps}", units.text(kg))
     } else {
         format!("{reps} reps")
     }
@@ -152,6 +159,7 @@ pub fn ask_coach(mode: Mode, text: &str) {
 #[component]
 fn SummaryCard(summary: Summary) -> impl IntoView {
     let slot = expect_context::<RwSignal<Option<Summary>>>();
+    let units = expect_context::<RwSignal<AppData>>().with_untracked(|d| d.settings.units);
     let records = (!summary.records.is_empty()).then(|| {
         let items = summary
             .records
@@ -161,7 +169,7 @@ fn SummaryCard(summary: Summary) -> impl IntoView {
                     <li>
                         <Svg icon=Icon::Trophy />
                         <span>{exercise_name(id)}</span>
-                        <span class="muted">{format!("est. max {} kg", fmt_kg(best.round()))}</span>
+                        <span class="muted">{format!("est. max {} {}", units.fmt_whole(*best), units.weight())}</span>
                     </li>
                 }
             })
@@ -174,23 +182,23 @@ fn SummaryCard(summary: Summary) -> impl IntoView {
         summary.session_name,
         ordinal(summary.number)
     );
-    let kg = summary.volume_kg.round() as i64;
+    let volume = units.from_kg(summary.volume_kg).round() as i64;
     let (big, sub) = match &summary.best {
         Some((id, w, reps)) => (
             view! {
-                {fmt_kg(*w)}
+                {units.fmt(*w)}
                 " "
-                <small>"kg"</small>
+                <small>{units.weight()}</small>
                 <span class="tag-x">{format!(" × {reps}")}</span>
             }
             .into_any(),
             format!("{} · new record", exercise_name(id)),
         ),
-        None if kg > 0 => (
+        None if volume > 0 => (
             view! {
-                {fmt_int(kg)}
+                {fmt_int(volume)}
                 " "
-                <small>"kg"</small>
+                <small>{units.weight()}</small>
             }
             .into_any(),
             nth.clone(),
@@ -213,14 +221,14 @@ fn SummaryCard(summary: Summary) -> impl IntoView {
     if summary.minutes > 0 {
         facts.push(format!("{} min", summary.minutes));
     }
-    if !(summary.best.is_none() && kg == 0) {
+    if !(summary.best.is_none() && volume == 0) {
         facts.push(match summary.sets {
             1 => "1 set".to_string(),
             n => format!("{n} sets"),
         });
     }
-    if summary.best.is_some() && kg > 0 {
-        facts.push(format!("{} kg", fmt_int(kg)));
+    if summary.best.is_some() && volume > 0 {
+        facts.push(format!("{} {}", fmt_int(volume), units.weight()));
     }
 
     view! {
@@ -906,6 +914,7 @@ fn WorkoutTag(
     warm_note: Memo<Option<String>>,
 ) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
+    let units = state.with_untracked(|d| d.settings.units);
     let timer = expect_context::<RestTimer>();
     // Exercise, "Set 2 of 3" (with its type), weight and reps of the next set.
     let target = Memo::new(move |_| {
@@ -989,7 +998,10 @@ fn WorkoutTag(
             let e = d.active.as_ref()?.exercises.get(ei)?;
             (e.sets.get(si)?.kind == SetKind::Warmup).then_some(())?;
             let w = e.sets.iter().find(|s| s.working())?;
-            Some(format!("Warming up for {}.", dose(w.weight_kg, w.reps)))
+            Some(format!(
+                "Warming up for {}.",
+                dose(w.weight_kg, w.reps, units)
+            ))
         })
     };
     // How far to take an open set 1, while it's still to do.
@@ -1032,7 +1044,11 @@ fn WorkoutTag(
     };
     let next_line = move || {
         target.get().map(|(name, label, kg, reps)| {
-            format!("{name}, {} · {}", label.to_lowercase(), dose(kg, reps))
+            format!(
+                "{name}, {} · {}",
+                label.to_lowercase(),
+                dose(kg, reps, units)
+            )
         })
     };
     let big = move || match shows.get() {
@@ -1049,9 +1065,9 @@ fn WorkoutTag(
         }
         Shows::Set => match target.get() {
             Some((_, _, kg, reps)) if kg > 0.0 => view! {
-                {fmt_kg(kg)}
+                {units.fmt(kg)}
                 " "
-                <small>"kg"</small>
+                <small>{units.weight()}</small>
                 <span class="tag-x">{format!(" × {reps}")}</span>
             }
             .into_any(),
@@ -1090,7 +1106,7 @@ fn WorkoutTag(
     let announce = Memo::new(move |_| match shows.get() {
         Shows::Set | Shows::Rest(_) => offer
             .get()
-            .map(|o| format!("{} Use {} kg for the rest?", o.why, fmt_kg(o.weight_kg)))
+            .map(|o| format!("{} Use {} for the rest?", o.why, units.text(o.weight_kg)))
             .unwrap_or_default(),
         Shows::Go => format!("Rest over. {}", next_line().unwrap_or_default()),
         Shows::Done => "All sets logged.".to_string(),
@@ -1173,7 +1189,7 @@ fn WorkoutTag(
                     <div class="tag-offer">
                         <p class="tag-why">{move || offer.get().map(|o| o.why)}</p>
                         <button on:click=use_offer>
-                            {move || offer.get().map(|o| format!("Use {} kg", fmt_kg(o.weight_kg)))}
+                            {move || offer.get().map(|o| format!("Use {}", units.text(o.weight_kg)))}
                         </button>
                     </div>
                 </Show>
@@ -1209,14 +1225,14 @@ fn scroll_to(id: &str) {
 
 /// The folded line for an exercise: "3 sets · 62.5 kg × 10" (the heaviest
 /// done) once finished, "1 of 3 · next 62.5 kg × 10" part way, or the plan.
-fn folded_summary(e: &engine::log::ExerciseLog) -> (String, bool) {
+fn folded_summary(e: &engine::log::ExerciseLog, units: Units) -> (String, bool) {
     let total = e.sets.len();
     let done: Vec<&SetLog> = e.sets.iter().filter(|s| s.done).collect();
     let dose_of = |s: &SetLog| {
         if s.reps == 0 && s.weight_kg <= 0.0 {
             format!("{}–{} reps", e.planned.rep_min, e.planned.rep_max)
         } else {
-            dose(s.weight_kg, s.reps)
+            dose(s.weight_kg, s.reps, units)
         }
     };
     if total > 0 && done.len() == total {
@@ -1271,7 +1287,7 @@ fn ExerciseCard(ei: usize, n: usize, open_ex: Memo<Option<usize>>) -> impl IntoV
             d.active
                 .as_ref()
                 .and_then(|w| w.exercises.get(ei))
-                .map(folded_summary)
+                .map(|e| folded_summary(e, d.settings.units))
                 .unwrap_or_default()
         })
     });
@@ -1321,6 +1337,7 @@ fn ExerciseCard(ei: usize, n: usize, open_ex: Memo<Option<usize>>) -> impl IntoV
 #[component]
 fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
+    let units = state.with_untracked(|d| d.settings.units);
     let menus = expect_context::<Menus>();
     let focus = expect_context::<Focus>();
     let sheet = expect_context::<ExerciseSheet>();
@@ -1351,7 +1368,7 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
                             .nth(nth)
                             .map(|s| {
                                 if s.weight_kg > 0.0 {
-                                    format!("{} × {}", fmt_kg(s.weight_kg), s.reps)
+                                    format!("{} × {}", units.fmt(s.weight_kg), s.reps)
                                 } else {
                                     format!("{} reps", s.reps)
                                 }
@@ -1493,7 +1510,7 @@ fn OpenExercise(ei: usize, n: usize) -> impl IntoView {
         <div class="set head">
             <span>"Set"</span>
             <span>"Previous"</span>
-            <span>"kg"</span>
+            <span>{units.weight()}</span>
             <span>"Reps"</span>
             <span>"Left"</span>
             <span></span>
@@ -1714,6 +1731,7 @@ fn SetRow(
     let focus = expect_context::<Focus>();
     let reps_input = NodeRef::<Input>::new();
     let weight_input = NodeRef::<Input>::new();
+    let units = state.with_untracked(|d| d.settings.units);
     // A weight can change from outside its field: the weight for the rest
     // that set 1 offers. Typing stores what is typed, so a field that already
     // says the set's weight is left alone.
@@ -1726,12 +1744,15 @@ fn SetRow(
                 exercise(&e.planned.exercise_id).is_some_and(|x| x.load() == Load::Barbell);
             let next = e.sets.iter().position(|s| !s.done);
             (barbell && next == Some(si)).then_some(())?;
-            let kg = e.sets[si].weight_kg;
+            let weight = units.from_kg(e.sets[si].weight_kg);
+            let (bar, plates) = (units.bar(), units.plates());
             // After warm-ups, the plates already on the bar stay on.
             let ramped = e.sets.iter().any(|s| !s.counts());
             let side = match e.sets.iter().find(|s| s.counts()) {
-                Some(work) if ramped => on_the_way(kg, work.weight_kg, BAR_KG, &PLATES_KG)?,
-                _ => per_side(kg, BAR_KG, &PLATES_KG)?,
+                Some(work) if ramped => {
+                    on_the_way(weight, units.from_kg(work.weight_kg), bar, plates)?
+                }
+                _ => per_side(weight, bar, plates)?,
             };
             Some(if side.is_empty() {
                 "Empty bar".to_string()
@@ -1743,9 +1764,13 @@ fn SetRow(
     });
     Effect::new(move |_| {
         if let (Some(kg), Some(el)) = (kg.get(), weight_input.get())
-            && parse_num(&el.value()).unwrap_or(0.0) != kg
+            && units.to_kg(parse_num(&el.value()).unwrap_or(0.0)) != kg
         {
-            el.set_value(&if kg > 0.0 { fmt_kg(kg) } else { String::new() });
+            el.set_value(&if kg > 0.0 {
+                units.fmt(kg)
+            } else {
+                String::new()
+            });
         }
     });
     // Going into a field selects what is in it, so typing replaces the
@@ -1770,7 +1795,7 @@ fn SetRow(
         .with_untracked(|d| get_set(d, ei, si).cloned())
         .unwrap_or_default();
     let weight_text = if initial.weight_kg > 0.0 {
-        fmt_kg(initial.weight_kg)
+        units.fmt(initial.weight_kg)
     } else {
         String::new()
     };
@@ -1931,15 +1956,15 @@ fn SetRow(
                 <input
                     type="text"
                     inputmode="decimal"
-                    placeholder=move || if done() { "–" } else { "kg" }
-                    aria-label="Weight in kg"
+                    placeholder=move || if done() { "–" } else { units.weight() }
+                    aria-label=format!("Weight in {}", units.weight())
                     on:focus:target=select_all
                     on:mouseup=keep_selection
                     on:blur=settle
                     node_ref=weight_input
                     value=weight_text
                     on:input:target=move |ev| {
-                        let kg = parse_num(&ev.target().value()).unwrap_or(0.0);
+                        let kg = units.to_kg(parse_num(&ev.target().value()).unwrap_or(0.0));
                         edit_set(state, ei, si, |s| s.weight_kg = kg);
                     }
                 />

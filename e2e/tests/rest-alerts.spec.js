@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, open, settings, makePlan, startSession, logSet } from './helpers.js';
+import { test, expect, open, settings, setUnits, makePlan, startSession, logSet } from './helpers.js';
 import { CODE, fakeCoach } from './fake-server.js';
 
 // The page's own fakes stand in for the service worker; a real one would
@@ -215,6 +215,18 @@ test('with alerts on, a ticked set asks for an alert when the rest ends; ±15 s 
   await page.getByRole('button', { name: 'Skip rest' }).click();
   await expect.poll(() => sent(calls).length).toBe(5);
   expect(sent(calls)[4]).toEqual({ method: 'DELETE', code: CODE, body: null });
+});
+
+test('the alert line is in pounds for someone in pounds', async ({ page }) => {
+  const calls = await setup(page);
+  await turnOn(page);
+  await settings(page);
+  await setUnits(page, 'lb, in');
+  await startSession(page, 'Upper A');
+  await page.getByLabel('Weight in lb').nth(1).fill('135');
+  await logSet(page, 0, { kg: 135, reps: 8, unit: 'lb' });
+  await expect.poll(() => sent(calls).length).toBe(1);
+  expect(sent(calls)[0].body.body).toMatch(/^Bench Press, set 2 of 3 · 135 lb × /);
 });
 
 test('the alert is cancelled when the app is on screen as the rest ends, and left to fire when it is not', async ({ page }) => {
