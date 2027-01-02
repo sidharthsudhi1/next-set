@@ -13,7 +13,7 @@
 ## Checklist
 
 - [ ] One topic, with no unrelated changes
-- [ ] The [checks](https://github.com/sidharthsudhi1/next-set/blob/main/CONTRIBUTING.md#check-your-work) for the parts I changed pass
+- [ ] The [checks](https://github.com/sidharthsudhi1/zero-one/blob/main/CONTRIBUTING.md#check-your-work) for the parts I changed pass
 - [ ] New behaviour has a test
 - [ ] A new or changed training rule cites its source in the README
 - [ ] Old backups still load, and new stored data merges between two phones

@@ -31,7 +31,7 @@ export const SYSTEM = [
     'Always put the number of sessions the athlete can still do in `days`; the app then builds that many new sessions covering what this week lacks, ' +
     'so never say which planned sessions stay or go.',
   '  {"change":"plan","days":3,"minutes":60,"goal":"muscle","weekly_sets":12,"equipment":["Barbell","Dumbbells"],"focus":["Chest"],"spare":["Knees"],"block_weeks":6} changes the plan for good. ' +
-    'days 2 to 6; minutes 45, 60, 75 or 90; goal "muscle" or "strength"; weekly_sets 10 to 20; block_weeks 4 to 8.',
+    'days 2 to 6; minutes 45, 60, 75 or 90; goal "muscle", "strength", "lose weight" or "tone up"; weekly_sets 10 to 20; block_weeks 4 to 8.',
   '  {"change":"swap","from":"Back Squat","to":"Leg Press"} swaps an exercise for good, in every session. Pick "to" from the swap options listed.',
   '  {"change":"deload"} makes this week the deload week. {"change":"new block"} starts a new training block this week.',
   '- Use the names exactly as the athlete data writes them. Equipment: Barbell, Dumbbells, Cable station, Machines, Pull-up bar, Bench. ' +

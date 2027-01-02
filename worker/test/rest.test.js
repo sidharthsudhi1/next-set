@@ -53,7 +53,7 @@ beforeEach(() => {
     LIMITER: { limit: async () => ({ success: false }) },
     VAPID_PUBLIC_KEY,
     VAPID_PRIVATE_KEY,
-    VAPID_SUBJECT: 'https://sidharthsudhi1.github.io/next-set/',
+    VAPID_SUBJECT: 'https://sidharthsudhi1.github.io/zero-one/',
   };
   const ctx = { storage: storage() };
   alarm = new RestAlarm(ctx, e);

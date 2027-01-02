@@ -4,11 +4,12 @@
 //! athlete has seen the sessions before and after and taps Apply, and the
 //! rules still set every set, rep and weight.
 
+use crate::aim::Aim;
 use crate::block::{BLOCK_WEEKS, DELOAD_ADVICE, deload_dose};
 use crate::catalog::{Equipment, Exercise, Joint, Muscle, alternatives, exercise};
 use crate::data::{AppData, Week, WeekPlan};
 use crate::memory::Decision;
-use crate::program::{Goal, Plan, Session, Settings, generate, rest_of_week};
+use crate::program::{Plan, Session, Settings, generate, rest_of_week};
 use crate::volume::{Volume, fmt_sets, logged_volume, plan_volume, sets};
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +23,7 @@ pub const PLAN_MINUTES: [u16; 4] = [45, 60, 75, 90];
 pub struct Tweak {
     pub days: Option<u8>,
     pub minutes: Option<u16>,
-    pub goal: Option<Goal>,
+    pub goal: Option<Aim>,
     pub weekly_sets: Option<u8>,
     pub equipment: Option<Vec<Equipment>>,
     pub focus: Option<Vec<Muscle>>,
@@ -40,7 +41,7 @@ impl Tweak {
             out.session_minutes = v;
         }
         if let Some(v) = self.goal {
-            out.goal = v;
+            out.set_aim(v);
         }
         if let Some(v) = self.weekly_sets {
             out.weekly_sets = v;
@@ -113,11 +114,7 @@ impl Change {
                     put("minutes", v.into());
                 }
                 if let Some(g) = t.goal {
-                    let goal = match g {
-                        Goal::Hypertrophy => "muscle",
-                        Goal::Strength => "strength",
-                    };
-                    put("goal", goal.into());
+                    put("goal", g.key().into());
                 }
                 if let Some(v) = t.weekly_sets {
                     put("weekly_sets", v.into());
@@ -202,7 +199,7 @@ fn tweak_words(t: &Tweak, this_week: bool) -> Vec<String> {
         out.push(format!("{m}-minute sessions"));
     }
     if let Some(g) = t.goal {
-        out.push(format!("goal {}", goal_name(g)));
+        out.push(format!("goal {}", g.phrase()));
     }
     if let Some(n) = t.weekly_sets {
         out.push(format!("{n} sets per muscle a week"));
@@ -365,9 +362,15 @@ pub fn parse(json: &str) -> Result<Change, String> {
             minutes: raw.minutes,
             goal: match raw.goal.as_deref().map(norm).as_deref() {
                 None => None,
-                Some("muscle" | "buildmuscle" | "hypertrophy") => Some(Goal::Hypertrophy),
-                Some("strength" | "getstronger") => Some(Goal::Strength),
-                Some(_) => return Err("goal must be \"muscle\" or \"strength\"".into()),
+                Some("hypertrophy") => Some(Aim::BuildMuscle),
+                Some(goal) => Some(
+                    Aim::ALL
+                        .into_iter()
+                        .find(|a| goal == norm(a.key()) || goal == norm(a.name()))
+                        .ok_or(
+                            r#"goal must be "muscle", "strength", "lose weight" or "tone up""#,
+                        )?,
+                ),
             },
             weekly_sets: raw.weekly_sets,
             equipment: named(
@@ -434,13 +437,6 @@ pub struct Preview {
     pub changes: bool,
 }
 
-fn goal_name(g: Goal) -> &'static str {
-    match g {
-        Goal::Hypertrophy => "build muscle",
-        Goal::Strength => "get stronger",
-    }
-}
-
 fn list<T: Copy>(items: &[T], name: fn(T) -> &'static str) -> String {
     items
         .iter()
@@ -465,11 +461,11 @@ fn differences(b: &Settings, a: &Settings) -> Vec<String> {
             a.session_minutes, b.session_minutes
         ));
     }
-    if a.goal != b.goal {
+    if a.aim() != b.aim() {
         out.push(format!(
             "goal {} instead of {}",
-            goal_name(a.goal),
-            goal_name(b.goal)
+            a.aim().phrase(),
+            b.aim().phrase()
         ));
     }
     if a.weekly_sets != b.weekly_sets {
@@ -982,7 +978,7 @@ mod tests {
                 equipment: Some(vec![Equipment::Dumbbell, Equipment::PullUpBar]),
                 spare: Some(vec![Joint::LowerBack]),
                 focus: Some(vec![Muscle::Chest]),
-                goal: Some(Goal::Strength),
+                goal: Some(Aim::GetStronger),
                 ..Tweak::default()
             }))
         );
@@ -1242,12 +1238,46 @@ mod tests {
         assert_eq!(d.left_this_week(WEEK).len(), 4);
     }
 
+    #[test]
+    fn the_coach_can_set_every_goal_and_undo_it() {
+        for aim in Aim::ALL {
+            let json = format!(r#"{{"change":"plan","goal":"{}"}}"#, aim.key());
+            let change = parse(&json).unwrap();
+            let want = Tweak {
+                goal: Some(aim),
+                ..Tweak::default()
+            };
+            assert_eq!(change, Change::Plan(want));
+            assert_eq!(parse(&change.to_json()), Ok(change));
+        }
+        assert_eq!(
+            parse(r#"{"change":"plan","goal":"diet"}"#).unwrap_err(),
+            r#"goal must be "muscle", "strength", "lose weight" or "tone up""#
+        );
+
+        let mut d = data();
+        let change = parse(r#"{"change":"plan","goal":"lose weight"}"#).unwrap();
+        let p = d.preview(&change, WEEK).unwrap();
+        assert!(p.changes);
+        assert!(
+            p.summary
+                .contains("goal lose weight instead of build muscle"),
+            "{}",
+            p.summary
+        );
+        assert!(p.sets.is_empty(), "the training stays the same");
+        d.apply_proposal("m", &change, WEEK).unwrap();
+        assert_eq!(d.settings.aim(), Aim::LoseWeight);
+        d.undo_proposal("m").unwrap();
+        assert_eq!(d.settings.aim(), Aim::BuildMuscle);
+    }
+
     /// Every kind of change, with every field `parse` reads.
     fn every_change() -> Vec<Change> {
         let full = Tweak {
             days: Some(3),
             minutes: Some(45),
-            goal: Some(Goal::Strength),
+            goal: Some(Aim::GetStronger),
             weekly_sets: Some(12),
             equipment: Some(Equipment::ALL.to_vec()),
             focus: Some(Muscle::ALL.to_vec()),
@@ -1265,7 +1295,7 @@ mod tests {
                 ..Tweak::default()
             }),
             Change::Plan(Tweak {
-                goal: Some(Goal::Hypertrophy),
+                goal: Some(Aim::BuildMuscle),
                 block_weeks: Some(6),
                 ..full
             }),
@@ -1331,7 +1361,7 @@ mod tests {
             (
                 Change::Plan(Tweak {
                     days: Some(3),
-                    goal: Some(Goal::Strength),
+                    goal: Some(Aim::GetStronger),
                     weekly_sets: Some(12),
                     equipment: Some(vec![]),
                     focus: Some(vec![Muscle::Chest]),

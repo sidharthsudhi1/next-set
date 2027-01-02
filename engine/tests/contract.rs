@@ -14,7 +14,7 @@ const NAMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../contract/agent/name
 
 /// The kinds of change and the goals `parse` reads, as the coach writes them.
 const KINDS: [&str; 5] = ["week", "plan", "swap", "deload", "new block"];
-const GOALS: [&str; 2] = ["muscle", "strength"];
+const GOALS: [&str; 4] = ["muscle", "strength", "lose weight", "tone up"];
 
 /// The names the Worker's `propose_change` schema may offer.
 fn names() -> Value {

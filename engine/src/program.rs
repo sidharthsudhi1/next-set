@@ -11,6 +11,7 @@
 //! The athlete can also pick focus muscles (a higher target), joints to spare
 //! (exercises that load them most are left out) and exercises swapped for good.
 
+use crate::aim::Track;
 use crate::block::DEFAULT_BLOCK_WEEKS;
 use crate::catalog::{CATALOG, Equipment, Exercise, Joint, Muscle, Pattern, exercise, strains};
 use crate::standards::Sex;
@@ -64,10 +65,17 @@ pub struct Settings {
     /// Year of birth, so the age stays right as years pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub born: Option<u16>,
+    /// In centimetres. Only to tell when someone is already light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_cm: Option<f32>,
     /// Kilograms or pounds. Only how weights are planned and shown:
     /// everything stored stays in kilograms and centimetres.
     #[serde(default, skip_serializing_if = "is_metric")]
     pub units: Units,
+    /// Set by the goals that train like `Hypertrophy` but follow something else
+    /// on Progress. `Settings::aim` reads it together with `goal`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<Track>,
 }
 
 fn default_block_weeks() -> u8 {
@@ -293,7 +301,9 @@ impl Default for Settings {
             block_weeks: DEFAULT_BLOCK_WEEKS,
             sex: None,
             born: None,
+            height_cm: None,
             units: Units::Metric,
+            track: None,
         }
     }
 }

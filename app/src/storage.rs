@@ -83,7 +83,7 @@ fn download_backup(data: &AppData) -> Result<(), JsValue> {
     let url = web_sys::Url::create_object_url_with_blob(&blob)?;
     let link: web_sys::HtmlAnchorElement = document().create_element("a")?.unchecked_into();
     link.set_href(&url);
-    link.set_download(&format!("next-set-backup-{}.json", today_iso()));
+    link.set_download(&format!("zero-one-backup-{}.json", today_iso()));
     link.click();
     // Revoke later: revoking straight away can cancel the download in some browsers.
     set_timeout(

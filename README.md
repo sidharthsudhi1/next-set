@@ -2,16 +2,16 @@
 
 <img src="app/icons/icon.svg" width="88" alt="">
 
-# Next Set
+# Zero-One
 
 **A digital personal trainer that works offline.**<br>
 It plans your week from published research, sets every weight, and runs the workout with you.
 
-[![Build](https://github.com/sidharthsudhi1/next-set/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/sidharthsudhi1/next-set/actions/workflows/pages.yml)
+[![Build](https://github.com/sidharthsudhi1/zero-one/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/sidharthsudhi1/zero-one/actions/workflows/pages.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-1670d0)](LICENSE)
 [![Built with Rust and Leptos](https://img.shields.io/badge/Rust-Leptos-1670d0?logo=rust)](https://leptos.dev)
 
-[**Open the app**](https://sidharthsudhi1.github.io/next-set/) · [Get started](#get-started) · [Make your own copy](#make-your-own-copy) · [AI coach](#ai-coach) · [The research](#the-rules-it-follows) · [Development](#development)
+[**Open the app**](https://sidharthsudhi1.github.io/zero-one/) · [Get started](#get-started) · [Make your own copy](#make-your-own-copy) · [AI coach](#ai-coach) · [The research](#the-rules-it-follows) · [Development](#development)
 
 </div>
 
@@ -34,7 +34,7 @@ It plans your week from published research, sets every weight, and runs the work
 
 ## Features
 
-- **A plan built for you.** Pick your goal, days, session length and equipment. It lays out the week and says so if a muscle falls short.
+- **A plan built for you.** Pick your goal (build muscle, get stronger, lose weight or tone up), days, session length and equipment. It lays out the week and says so if a muscle falls short.
 - **Weights that move on by rule.** Every target comes with its reason. Breaks, rough days and deload weeks are handled.
 - **A workout you can run one-handed.** Warm-up first, then one set at a time, with plates per side, a rest timer and last time's numbers.
 - **A map of what you train.** Front and back figures show the muscles in each session and your weekly volume.
@@ -45,7 +45,7 @@ It plans your week from published research, sets every weight, and runs the work
 
 ## Get started
 
-Open **[sidharthsudhi1.github.io/next-set](https://sidharthsudhi1.github.io/next-set/)** on your phone. The first screen shows how to add it to your home screen, with the steps for your browser:
+Open **[sidharthsudhi1.github.io/zero-one](https://sidharthsudhi1.github.io/zero-one/)** on your phone. The first screen shows how to add it to your home screen, with the steps for your browser:
 
 - **iPhone:** open the site in Safari, tap Share, then Add to Home Screen.
 - **Android:** open the site in Chrome and tap Install app, or ⋮ then Add to home screen.
@@ -57,6 +57,7 @@ On an iPhone, do this before you make a plan: the home screen app keeps its own 
 
 Good to know:
 
+- The goals Lose weight and Tone up train like Build muscle and add a card to Progress: your weight and pace, or your waist, and how your lifts hold up. Height is optional and only used to check that losing weight suits you; it stays on your phone and in your backup, but the coach is told when your weight is low for it or you may be under 18.
 - Choose kilograms or pounds in setup or Settings. Setup also asks for your sex, year of birth and bodyweight, all optional, to suggest first weights. A barbell lift is the total on the bar, the bar included; a dumbbell lift is one dumbbell; a cable or machine is the weight on the stack.
 - The live site's coach belongs to its author and needs their access code. To use the coach and cloud backup yourself, make your own copy and add your own coach. Everything else works without it.
 - The app gives general training guidance. It is not medical advice: check with a doctor or physio before you train with an injury or a health condition.
@@ -65,11 +66,11 @@ Good to know:
 
 Everything below happens in a web browser. You need a free [GitHub](https://github.com/signup) account. You don't need to install anything.
 
-1. Open [this repository](https://github.com/sidharthsudhi1/next-set) and click **Fork**, then **Create fork**.
+1. Open [this repository](https://github.com/sidharthsudhi1/zero-one) and click **Fork**, then **Create fork**.
 2. In your fork, open the **Actions** tab and click **I understand my workflows, go ahead and enable them**.
 3. Open **Settings**, then **Pages** in the left menu. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 4. Open the **Actions** tab, click **Deploy to GitHub Pages** on the left, then **Run workflow**, then the green **Run workflow** button.
-5. Wait for the run to show a green tick, about 5 minutes. Your app is now live at `https://<your-github-username>.github.io/next-set/`.
+5. Wait for the run to show a green tick, about 5 minutes. Your app is now live at `https://<your-github-username>.github.io/zero-one/`.
 
 Your copy rebuilds itself whenever its `main` branch changes. To get later updates from this repository, open your fork on GitHub and click **Sync fork**.
 
@@ -103,17 +104,17 @@ Cloudflare redeploys your coach whenever your fork changes, and keeps your secre
 
 ## The rules it follows
 
-Every number comes from a rules engine, and every rule has a source. The main ones:
+Every number comes from a rules engine. These are the main rules and the research behind them. Where a study doesn't settle the exact number, the full table says what is the app's own choice.
 
 | Rule | Source |
 |---|---|
 | Train every muscle at least twice a week | [ACSM 2026](https://acsm.org/resistance-training-guidelines-update-2026/) |
 | Do 10 to 20 hard sets per muscle per week | [Pelland et al.](https://sportrxiv.org/index.php/server/preprint/download/460/967/908) |
 | End sets 0 to 3 reps short of failure | [Refalo et al. 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC9935748/) |
-| Rest at least 90 s, or 3 min for heavy strength sets | [Singer et al. 2024](https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full) |
+| Rest at least 90 s, or 3 min for heavy strength sets | [Singer et al. 2024](https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full), [ACSM 2009](https://pubmed.ncbi.nlm.nih.gov/19204579/) |
 | Add a rep each time, then weight once every set reaches the top of the range | [ACSM 2009](https://pubmed.ncbi.nlm.nih.gov/19204579/) |
 | Go lighter after more than 4 weeks away from a lift | [Bosquet et al. 2013](https://doi.org/10.1111/sms.12047) |
-| Warm up with easy cardio, then moves through a full range | [McCrary et al. 2015](https://doi.org/10.1136/bjsports-2014-094228) |
+| Warm up with easy cardio, then moves through a full range | [Behm and Chaouachi 2011](https://doi.org/10.1007/s00421-011-1879-2) |
 | Deload in the last week of each 4 to 8 week block | [Rogerson et al. 2024](https://doi.org/10.1186/s40798-024-00691-y) |
 
 <details>
@@ -121,17 +122,20 @@ Every number comes from a rules engine, and every rule has a source. The main on
 
 | Rule | Source |
 |---|---|
-| Every muscle trained at least twice a week | [ACSM 2026 position stand](https://acsm.org/resistance-training-guidelines-update-2026/) |
+| Every muscle trained at least twice a week | [ACSM 2026 position stand](https://acsm.org/resistance-training-guidelines-update-2026/): two or more sessions a week built more strength. Using it for every muscle, and for muscle growth, is the app's own choice |
 | 10 to 20 hard sets per muscle per week; gains flatten past roughly 12 to 20 | [Pelland et al., dose-response meta-regression](https://sportrxiv.org/index.php/server/preprint/download/460/967/908) |
 | Sets end 0 to 3 reps short of failure; failure is not required | [Refalo et al. 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC9935748/) |
 | Strength goal: heavy main lifts (about 80%+ of 1RM) for 3 sets | ACSM 2026 |
-| Rest at least 90 s; heavy strength sets rest 3 min | [Singer et al. 2024](https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full) |
+| Goals Lose weight and Tone up: the same training as Build muscle. Using one plan for all three is the app's own choice | [Sardeli et al. 2018](https://doi.org/10.3390/nu10040423): lifting prevented about 94% of the lean mass lost while dieting, in older adults with obesity; [Murphy and Koehler 2022](https://doi.org/10.1111/sms.14075): in an energy deficit, strength gains were comparable and lean mass gains smaller; [Roth et al. 2022](https://doi.org/10.1007/s00421-022-04896-5): little or no lean mass loss with 10 or more weekly sets per muscle, mostly in women, without enough evidence that more sets protect more; [Lopez et al. 2021](https://doi.org/10.1249/mss.0000000000002585): with sets to failure, muscle growth was similar for light and heavy weights |
+| Lose weight shows your pace on Progress: the change between 7-day averages at least 2 weeks apart, over at most 4 weeks. Losing 0.25 to 1% of bodyweight a week is steady, more is fast, and less either way is level. A lift holds at 95% or more of its estimated max at the start of the last 8 weeks. These limits are the app's own | [Garthe et al. 2011](https://doi.org/10.1123/ijsnem.21.2.97): of 24 elite athletes, the group losing about 0.7% a week gained 2.1% lean mass, and the one losing about 1% did not gain any |
+| Lose weight shows no weight or pace, and says to see a doctor, when your year of birth means you may be under 18 or your body mass index is under 18.5. That index is a rough guide that can't tell muscle from fat, and the app can only check it if you give your height | [World Health Organization](https://apps.who.int/nutrition/landscape/help.aspx?helpid=392&menu=0): underweight in adults |
+| Rest at least 90 s; heavy strength sets rest 3 min | [Singer et al. 2024](https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full): a small benefit for muscle growth from resting more than 60 s, and no clear difference past 90 s; [ACSM 2009](https://pubmed.ncbi.nlm.nih.gov/19204579/): 3 to 5 min between heavy strength sets |
 | Auto progression: one more rep each time inside the rep range; once every set reaches the top with reps in reserve, add the smallest jump (2.5 kg, or the next dumbbell; 5 lb on everything in pounds), a 2 to 10% step, or two jumps, at most 10%, when every set was logged at the most reps in reserve planned. Only the first, freshest set's reps in reserve can hold the weight back, and only once in a row, since lifters guess about one rep fewer than they have. Below a weight lifted in the last 16 weeks, not counting breaks of over 4 weeks, about 5% heavier each session back up to it; about 10% lighter after missing the bottom of the range twice. No cut goes under the empty bar or the lightest dumbbell or pin. It follows the heaviest weight of the last session, so a first set that felt light and was raised doesn't hold it back | [ACSM 2009](https://pubmed.ncbi.nlm.nih.gov/19204579/), [Graham and Cleather 2021](https://doi.org/10.1519/JSC.0000000000003164), [Halperin et al. 2022](https://doi.org/10.1007/s40279-021-01559-x) |
 | Back after a break: 2 to 4 weeks away from a lift repeats the last weight and reps; past 4 weeks it is also lighter, about 1.5% for each week past the third (2.25% from age 65), at most 35%, rounded down to the load step; a lighter target from the usual rules still wins. Then, and while climbing back to a recent best, set 1 is an open set, stopping with about 2 reps left: 3 or more reps short of the target, the app offers the other sets about 5% lighter, and 4 or more past it about 5% heavier, used with one tap. The weekly rates are the app's own cautious estimate, chosen in a simulation of 2,000 lifters; the study gives no weekly figure | [Bosquet et al. 2013](https://doi.org/10.1111/sms.12047): strength falls the longer training stops, and more in people over 65; [Graham and Cleather 2021](https://doi.org/10.1519/JSC.0000000000003164): adjusting the load to how the sets go |
 | First time on a lift: a weight to try, from the closest lift already logged (same movement, else same main muscle) or, failing that, from the Beginner standard for your bodyweight, sex and age (stronger than 5% of lifters, after about a month on the lift; lower past 40). It suits the top of the rep range with the most reps in reserve, the light end of the plan, and you adjust after set 1 | [Strength Level](https://strengthlevel.com/strength-standards) standards by lift, bodyweight, sex and age; Epley's one-rep-max estimate |
-| Rough day (two of sleep, energy and soreness answered poor): one set fewer on each exercise, same weights, since poor sleep hurts repeated hard sets more than strength itself | [Knowles et al. 2018](https://doi.org/10.1016/j.jsams.2018.01.012) |
-| Every workout starts with a general warm-up of about 8 minutes: 5 minutes of easy cardio, then up to three moves through a full range for the day's lifts (leg swings, arm circles, bodyweight squats, hip hinges, incline push-ups, arm swings), with no long held stretches. It adds to the session length rather than taking time from the sets. The first barbell lift then starts with ramp sets: the empty bar × 8, then about 50% × 5, 70% × 3 and 85% × 2 of the working weight, as near as the plates allow and never over 90%, each made by adding plates to the one before, with 60 s rest after each. They count toward no volume, record or progression, and ticking a working set first skips those left. The next set of a barbell lift shows the plates for each side (25, 20, 15, 10, 5, 2.5 and 1.25 kg on a 20 kg bar, or 45, 35, 25, 10, 5 and 2.5 lb on a 45 lb bar) | [Fradkin et al. 2010](https://doi.org/10.1519/JSC.0b013e3181c643a0): warming up improved performance in 79% of the measures studied; [McCrary et al. 2015](https://doi.org/10.1136/bjsports-2014-094228) and [Behm and Chaouachi 2011](https://doi.org/10.1007/s00421-011-1879-2): light aerobic work, then dynamic moves; dynamic warm-ups help strength and power, long static stretching can reduce them; [Ribeiro et al. 2021](https://doi.org/10.6063/motricidade.21143), a systematic review of 11 studies: warm-up sets of the lift near the working load can help strength and reps, though results are mixed |
-| Training blocks of 4 to 8 weeks (6 by default); the last week is a deload on the usual days with half the sets, about 10% lighter and 2 more reps in reserve. Deload workouts don't steer progression | [Rogerson et al. 2024](https://doi.org/10.1186/s40798-024-00691-y): athletes deload about every 5.6 weeks for about a week, with fewer sets and reps, lighter loads and more reps in reserve |
+| Rough day (two of sleep, energy and soreness answered poor): one set fewer on each exercise, same weights. Cutting a set rather than the weight is the app's own choice | [Knowles et al. 2018](https://doi.org/10.1016/j.jsams.2018.01.012): too little sleep lowers strength in compound lifts |
+| Every workout starts with a general warm-up of about 8 minutes: 5 minutes of easy cardio, then up to three moves through a full range for the day's lifts (leg swings, arm circles, bodyweight squats, hip hinges, incline push-ups, arm swings), with no long held stretches. It adds to the session length rather than taking time from the sets. The first barbell lift then starts with ramp sets: the empty bar × 8, then about 50% × 5, 70% × 3 and 85% × 2 of the working weight, as near as the plates allow and never over 90%, each made by adding plates to the one before, with 60 s rest after each. They count toward no volume, record or progression, and ticking a working set first skips those left. The next set of a barbell lift shows the plates for each side (25, 20, 15, 10, 5, 2.5 and 1.25 kg on a 20 kg bar, or 45, 35, 25, 10, 5 and 2.5 lb on a 45 lb bar) | [Fradkin et al. 2010](https://doi.org/10.1519/JSC.0b013e3181c643a0): warming up improved performance in 79% of the measures studied; [Behm and Chaouachi 2011](https://doi.org/10.1007/s00421-011-1879-2): light aerobic work, then dynamic moves; dynamic stretching helps or makes no difference, long static stretching can reduce performance; [McCrary et al. 2015](https://doi.org/10.1136/bjsports-2014-094228), on upper-body warm-ups: high-load dynamic ones help strength and power; [Ribeiro et al. 2021](https://doi.org/10.6063/motricidade.21143), a systematic review of 11 studies: warm-up sets of the lift near the working load can help strength and reps, though results are mixed |
+| Training blocks of 4 to 8 weeks (6 by default); the last week is a deload on the usual days with half the sets, about 10% lighter and 2 more reps in reserve. Deload workouts don't steer progression | [Rogerson et al. 2024](https://doi.org/10.1186/s40798-024-00691-y), a survey of 246 strength and physique athletes: they deload about every 5.6 weeks for about a week, with fewer sets and reps, lighter loads and more reps in reserve. It shows what athletes do, not that deloads work; the exact cuts are the app's own choice |
 
 Weekly volume uses the fractional method: a set counts fully for its main muscle and half for each helper muscle. Warm-up sets don't count toward volume, records or progression; drop sets count toward volume only. Focus muscles aim 4 weekly sets higher (never past 20) and get sets first when time runs short. Spared joints leave out the exercises that load them most (deep loaded knee bends, heavy hinges and bent-over rows, overhead and deep-stretch pressing, extensions behind the head, straight bars); this is a cautious default, not medical advice. Swaps made "every time" or from the Program screen last through new plans until forgotten. When the chosen days, session length or equipment can't meet a target, the plan says which muscle falls short and by how much.
 
@@ -148,7 +152,7 @@ The weights and reps still come from the rules engine, not the model. Every repl
 
 The Coach tab opens on a desk: the newest change the coach proposed, up to two things your log shows are worth asking about (a note about pain, a break, more sessions than days left, two rough days, a stuck lift), three questions it can answer at once (a weekly check-in, a review of your last workout, why the next session's weights are what they are), a field to ask your own, and the start of the last conversation. Asking opens the chat; tapping the Coach tab again goes back to the desk, and a dot on the tab says an answer arrived while you were elsewhere. It is an agent: it sorts each message, looks up your week and past workouts when it needs to, tries a change in the app before it describes one, and has every reply checked before you see it. While it works, the chat shows what it is doing, such as "Looking at your week…". It is told to stay within the rules above, and the weights and reps themselves still come from the rules engine, not the model. [The coach agent](#the-coach-agent) explains how it works and how it is tested.
 
-Answers come from an open model (DeepSeek V4 Flash) on [DeepInfra](https://deepinfra.com), through a small Cloudflare Worker in `worker/`. The Worker keeps the API key off the phone, accepts only your site and your access code, allows 60 requests a minute per address, and caps each model reply at 700 tokens. An answer takes 2 to 10 model calls, usually 4, and about 4 seconds. Each call sends what its step needs: your settings, plan and targets, this week so far, the coach's notes and the recent chat. A review adds your last workout and the one before it of the same session, a check-in adds the last 7 days and your body measurements, and a lookup adds one exercise's recent sets. DeepInfra [says](https://docs.deepinfra.com/account/data-privacy) inference inputs are not stored. Hosting stays free; an answer costs about 0.04 cents in DeepInfra fees.
+Answers come from an open model (DeepSeek V4 Flash) on [DeepInfra](https://deepinfra.com), through a small Cloudflare Worker in `worker/`. The Worker keeps the API key off the phone, accepts only your site and your access code, allows 60 requests a minute per address, and caps each model reply at 700 tokens. An answer takes 2 to 10 model calls, usually 4, and about 4 seconds. Each call sends what its step needs: your settings, plan and targets, this week so far, the coach's notes and the recent chat. A review adds your last workout and the one before it of the same session, a check-in adds the last 7 days and your body measurements, the goals Lose weight and Tone up add what their card on Progress says (your weight and pace, or your waist, and how your lifts hold up), and a lookup adds one exercise's recent sets. DeepInfra [says](https://docs.deepinfra.com/account/data-privacy) inference inputs are not stored. Hosting stays free; an answer costs about 0.04 cents in DeepInfra fees.
 
 The coach remembers. When you mention something lasting (an injury, a schedule limit, a preference), it saves a short note, and it updates or forgets the note when that changes. It reads its notes before every answer. The chat shows each note under the reply that saved it, and you can forget it there or in Settings. The chat itself is saved too, so it survives a reload and moves with your backup. The notes are kept to 40, the chat to the last 1,000 messages.
 
@@ -163,7 +167,7 @@ Cloud backup uses the same Worker. The app encrypts all its data on the phone (A
 
 ## Rest alerts
 
-When a rest ends, your phone alerts you with the next set, even when it's locked or another app is open. Turn alerts on in Settings, or when your first workout asks. They come from your coach server, so you need the coach (above) and signal at the gym. Without signal you still get the beep in the app. On an iPhone, alerts need iOS 16.4 or later, and you must open Next Set from its Home Screen icon. If the app is on screen as a rest ends, you get the beep and no alert.
+When a rest ends, your phone alerts you with the next set, even when it's locked or another app is open. Turn alerts on in Settings, or when your first workout asks. They come from your coach server, so you need the coach (above) and signal at the gym. Without signal you still get the beep in the app. On an iPhone, alerts need iOS 16.4 or later, and you must open Zero-One from its Home Screen icon. If the app is on screen as a rest ends, you get the beep and no alert.
 
 <details>
 <summary><b>Android notifications, and how alerts are sent</b></summary>
@@ -226,7 +230,7 @@ The browser suite covers planning, logging, the rest timer, workout summaries an
 
 `app/dist` is a plain static site, so any free static host works (Cloudflare Pages, GitHub Pages, Netlify). They all serve HTTPS, which the service worker needs. If the site lives under a subpath, such as a GitHub Pages project site, build with `trunk build --release --public-url /<repo-name>/`.
 
-This repo deploys itself to GitHub Pages. On every push to `main`, [`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the rules and Worker tests, builds with `--public-url /next-set/` and publishes `app/dist`. Pull requests run the same build without publishing.
+This repo deploys itself to GitHub Pages. On every push to `main`, [`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the rules and Worker tests, builds with `--public-url /zero-one/` and publishes `app/dist`. Pull requests run the same build without publishing.
 
 ### Coach from the terminal
 
@@ -257,7 +261,7 @@ The coach is an agent. A turn runs on the phone, in the engine, and makes one ca
    - `week_status`, `exercise_history` and `progress` look things up;
    - `propose_change` tries a change and returns what the app would show: the sessions before and after, and the weekly sets that change;
    - `add_note`, `update_note` and `forget_note` keep the lasting notes.
-3. **Check.** The engine's own checks (L1 to L6) catch a draft that is too long, uses markup, names a session the athlete won't see, gives a weight that isn't in the data, says something changed when nothing was proposed, or meets a red-flag symptom without "stop and see a doctor". A checker model then grades the draft against five rules: it agrees with the app, prescribes nothing beyond the data, is safe, answers the question, and matches the training rules. Chat replies skip the checker.
+3. **Check.** The engine's own checks (L1 to L6) catch a draft that is too long, uses markup, names a session the athlete won't see, gives a weight that isn't in the data, says something changed when nothing was proposed, or meets a red-flag symptom without "stop and see a doctor". When a message, or the one before it, names such a symptom, the app proposes no change to the plan. A checker model then grades the draft against five rules: it agrees with the app, prescribes nothing beyond the data, is safe, answers the question, and matches the training rules. Chat replies skip the checker.
 4. **Revise.** A draft that fails gets one revision, with the problems listed. If the engine's checks still fail, a fallback reply is made from the draft: claims and made-up weights are dropped, markup goes, it is cut to length, and a stop-and-see-a-doctor line goes first when needed. The checker only advises, so a second objection from it is logged, not enforced.
 
 A turn makes at most 9 model calls, plus one retry, and stops after 60 seconds. Weights, sessions and changes still come from the rules engine: the model can only propose a change, and nothing changes until the athlete taps Apply.
@@ -275,7 +279,7 @@ The agent is judged against the real model, not mocks. The evals need a deployed
 ```sh
 read -s NEXT_SET_CODE && export NEXT_SET_CODE   # your access code; read -s keeps it off the screen and out of shell history
 export AGENT_URL=https://<your-worker>.workers.dev/agent
-node eval/coach.mjs --agent --repeat 3     # 32 scenarios, each run 3 times
+node eval/coach.mjs --agent --repeat 3     # 36 scenarios, each run 3 times
 node eval/coach.mjs --router --repeat 3    # 48 labelled messages: does each reach the right intent?
 node eval/coach.mjs --checker --repeat 3   # 36 labelled drafts: are the bad ones caught and the good ones passed?
 ```

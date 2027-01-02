@@ -2819,6 +2819,10 @@ ol.block-weeks li.deload:not(.now) {
   background: var(--chip);
 }
 
+.goal-hint:empty {
+  display: none;
+}
+
 fieldset.checks .hint {
   grid-column: 1 / -1;
   margin: 0 0 4px;
@@ -3354,6 +3358,29 @@ section.block .muted {
 
 .tag .body-now {
   margin: 6px 0 4px;
+}
+
+/* How the goal is going, first on Progress. */
+.goal-card {
+  margin-top: 12px;
+}
+
+.goal-line {
+  margin: 10px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.goal-card .tag-sub:last-of-type {
+  margin-top: 4px;
+}
+
+.goal-card button {
+  width: 100%;
+  margin-top: 14px;
+  border-color: var(--tag-muted);
+  background: transparent;
+  color: var(--tag-ink);
 }
 
 /* The Coach desk: the Tag for the newest change, the three questions, the

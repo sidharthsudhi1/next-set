@@ -1,4 +1,4 @@
-//! Next Set: an offline-first PWA. The UI lives here; every training
+//! Zero-One: an offline-first PWA. The UI lives here; every training
 //! rule lives in the `engine` crate.
 
 mod body_map;
@@ -7,6 +7,7 @@ mod coach_tab;
 mod data_tab;
 mod exercise_sheet;
 mod fx;
+mod height;
 mod icons;
 mod install;
 mod plan_tab;
@@ -327,7 +328,7 @@ fn App() -> impl IntoView {
         }
         view! {
         <header class="top">
-            <h1 class="wordmark">"Next Set"</h1>
+            <h1 class="wordmark">"Zero-One"</h1>
             <button
                 class="icon-btn"
                 aria-label="Settings"

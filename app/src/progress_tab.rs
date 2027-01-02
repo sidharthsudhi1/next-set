@@ -7,6 +7,7 @@ use crate::body_map::body_map;
 use crate::coach::{CHECKIN, Mode, configured, new_id};
 use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{Ticker, fmt_int, set_word};
+use crate::height::{Height, HeightField};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
 use crate::units::units;
@@ -15,6 +16,7 @@ use crate::{fmt_date, local_week, now_ms, scroll_to_top};
 use engine::body::{BodyEntry, Measure, series};
 use engine::catalog::{Muscle, exercise};
 use engine::data::AppData;
+use engine::goal_card::{GoalCard, goal_card};
 use engine::log::{
     HistoryEntry, RECORD_REPS, WorkoutLog, best_for_reps, exercise_history, fmt_kg, fmt_set,
     logged_exercise_ids, sets_done, volume_kg, week_streak,
@@ -180,7 +182,7 @@ pub fn ProgressTab() -> impl IntoView {
             {parts}
         </div>
         {move || match part.get() {
-            Part::Overview => view! { <Overview editing edit_open /> }.into_any(),
+            Part::Overview => view! { <Overview part editing edit_open /> }.into_any(),
             Part::Lifts => view! { <Lifts lift /> }.into_any(),
             Part::Body => view! { <Body /> }.into_any(),
         }}
@@ -191,13 +193,44 @@ pub fn ProgressTab() -> impl IntoView {
 }
 
 #[component]
-fn Overview(editing: RwSignal<Option<i64>>, edit_open: RwSignal<bool>) -> impl IntoView {
+fn Overview(
+    part: RwSignal<Part>,
+    editing: RwSignal<Option<i64>>,
+    edit_open: RwSignal<bool>,
+) -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
+    let goal = Memo::new(move |_| state.with(|d| goal_card(d, now_ms(), &fmt_date)));
     view! {
+        {move || goal.get().map(|card| goal_tag(card, part))}
         {move || state.with(headline)}
         <MuscleVolume />
         <Calendar />
         <Workouts editing edit_open />
+    }
+}
+
+/// How the goal is going, for the goals with something to follow.
+fn goal_tag(card: GoalCard, part: RwSignal<Part>) -> impl IntoView {
+    let number = card.number.map(|(number, what)| {
+        let (value, unit) = number.split_once(' ').unwrap_or((&number, ""));
+        view! {
+            <p class="tag-num">{value.to_string()} " " <small>{unit.to_string()}</small></p>
+            <p class="tag-sub">{what}</p>
+        }
+    });
+    view! {
+        <section class="goal-card">
+            <div class="tag">
+                <h2>{card.title}</h2>
+                {number}
+                {card.line.map(|line| view! { <p class="goal-line">{line}</p> })}
+                <p class="goal-line">{card.lifts}</p>
+                {card.hint.map(|hint| view! { <p class="tag-sub">{hint}</p> })}
+                <button type="button" on:click=move |_| part.set(Part::Body)>
+                    "Add a measurement"
+                </button>
+            </div>
+        </section>
     }
 }
 
@@ -1074,13 +1107,29 @@ fn AboutYou() -> impl IntoView {
     let born = RwSignal::new(
         state.with_untracked(|d| d.settings.born.map(|y| y.to_string()).unwrap_or_default()),
     );
-    let error = RwSignal::new(None::<&'static str>);
+    let error = RwSignal::new(None::<String>);
+    let units = units(state);
+    let height = Height::new(state.with_untracked(|d| d.settings.height_cm));
+    let save_height = move |()| {
+        let unit = units.get_untracked();
+        match height.read(unit) {
+            Ok(cm) => {
+                state.update(|d| d.settings.height_cm = cm);
+                // What is being typed stays as it is.
+                for other in Units::ALL.into_iter().filter(|u| *u != unit) {
+                    height.show(cm, other);
+                }
+                error.set(None);
+            }
+            Err(why) => error.set(Some(why)),
+        }
+    };
     let save_born = move |_| match born.with_untracked(|text| read_birth_year(text)) {
         Ok(year) => {
             state.update(|d| d.settings.born = year);
             error.set(None);
         }
-        Err(why) => error.set(Some(why)),
+        Err(why) => error.set(Some(why.to_string())),
     };
     view! {
         <section class="card body-form about-you">
@@ -1118,6 +1167,7 @@ fn AboutYou() -> impl IntoView {
                     />
                 </label>
             </div>
+            <HeightField height on_change=save_height />
             <p class="form-error" aria-live="polite">{move || error.get()}</p>
         </section>
     }

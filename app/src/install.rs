@@ -117,17 +117,17 @@ fn steps(browser: Browser) -> Vec<Step> {
     );
     let add = (
         "Tap Add",
-        "Then open Next Set from your home screen.",
+        "Then open Zero-One from your home screen.",
         Look::App,
     );
     let open = (
-        "Open Next Set",
+        "Open Zero-One",
         "It's on your home screen or in your app list.",
         Look::App,
     );
     let copy = (
         "Copy the link",
-        "This app's built-in browser can't add Next Set.",
+        "This app's built-in browser can't add Zero-One.",
         Look::Icon(Icon::Link),
     );
     let paste = (
@@ -303,9 +303,9 @@ pub fn InstallGuide() -> impl IntoView {
         <main class="install">
             <h1 node_ref=heading tabindex="-1">
                 {move || match (installed.get(), in_app) {
-                    (true, _) => "Next Set is installed",
-                    (_, true) => "Open Next Set in your browser",
-                    _ => "Add Next Set to your home screen",
+                    (true, _) => "Zero-One is installed",
+                    (_, true) => "Open Zero-One in your browser",
+                    _ => "Add Zero-One to your home screen",
                 }}
             </h1>
             <p class="lead">
@@ -362,7 +362,7 @@ pub fn InstallCard() -> impl IntoView {
                     "Home screen app"
                 </h2>
                 <p>
-                    "Next Set opens full screen from your home screen, like any other app."
+                    "Zero-One opens full screen from your home screen, like any other app."
                     {browser
                         .starts_empty()
                         .then_some(" The app keeps its own data, so you'll take a backup file with you.")}

@@ -1,6 +1,6 @@
 # Architecture
 
-How Next Set is put together, and the rules a change must not break. For setup and the pull request process, see [CONTRIBUTING.md](CONTRIBUTING.md).
+How Zero-One is put together, and the rules a change must not break. For setup and the pull request process, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## The parts
 
@@ -81,6 +81,7 @@ API keys and the access code are Worker secrets. They never go in the app, the r
 | Exercises, form cues, demo videos | `engine/src/catalog.rs`, `cues.rs`, `demos.rs` |
 | How the week is built | `engine/src/program.rs`, checked by `program/invariants.rs` |
 | The next weight and reps | `engine/src/progression.rs` |
+| Goals, and the card each shows on Progress | `engine/src/aim.rs`, `goal_card.rs` |
 | Warm-ups and plates | `engine/src/warmup.rs`, `plates.rs` |
 | Kilograms and pounds | `engine/src/units.rs` |
 | Stored data and backup files | `engine/src/data.rs` |

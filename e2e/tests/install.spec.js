@@ -55,9 +55,9 @@ test.describe('each browser gets its own steps', () => {
     ['ipad', ['Tap Share', 'Tap Add to Home Screen', 'Tap Add']],
     ['iosChrome', ['Tap Share', 'Tap Add to Home Screen', 'Tap Add']],
     ['iosFirefox', ['Open the browser menu', 'Tap Share', 'Tap Add to Home Screen', 'Tap Add']],
-    ['chrome', ['Tap the ⋮ menu', 'Tap Add to home screen', 'Open Next Set']],
-    ['samsung', ['Tap the ☰ menu', 'Tap Add page to', 'Open Next Set']],
-    ['firefox', ['Tap the ⋮ menu', 'Tap Add app to Home screen', 'Open Next Set']],
+    ['chrome', ['Tap the ⋮ menu', 'Tap Add to home screen', 'Open Zero-One']],
+    ['samsung', ['Tap the ☰ menu', 'Tap Add page to', 'Open Zero-One']],
+    ['firefox', ['Tap the ⋮ menu', 'Tap Add app to Home screen', 'Open Zero-One']],
     ['iosInstagram', ['Copy the link', 'Open Safari', 'Paste the link']],
     ['androidFacebook', ['Copy the link', 'Open Chrome', 'Paste the link']],
   ];
@@ -127,7 +127,7 @@ test.describe('Android install button', () => {
     await offer(page, 'accepted');
     await expect(guide(page).getByText('Tap Install app below.')).toBeVisible();
     await button(page).click();
-    await expect(page.getByRole('heading', { name: 'Next Set is installed' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Zero-One is installed' })).toBeVisible();
     await expect(button(page)).toHaveCount(0);
     expect(await page.evaluate(() => window.__prompted)).toBe(1);
     await page.reload();
@@ -180,7 +180,7 @@ test('from Settings on an iPhone with a plan, the backup comes first', async ({ 
   ]);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export backup' }).click();
-  expect((await download).suggestedFilename()).toMatch(/^next-set-backup-.*\.json$/);
+  expect((await download).suggestedFilename()).toMatch(/^zero-one-backup-.*\.json$/);
   await expect(page.getByRole('status')).toHaveText('Backup saved.');
   expect((await stored(page)).last_backup_ms).toBeTruthy();
   await page.getByRole('button', { name: 'Back to Settings' }).click();

@@ -2,14 +2,16 @@
 //! with this session's targets, the last 7 days and recent workouts, as plain
 //! text. Built here so it is tested natively and stays in step with the rules.
 
+use crate::aim::Aim;
 use crate::block::DELOAD_ADVICE;
 use crate::body::{Measure, series};
 use crate::catalog::{Muscle, exercise};
 use crate::data::{AppData, Week};
+use crate::goal_card::{goal_card, not_advised};
 use crate::log::{
     Feel, SetKind, SetLog, WorkoutLog, exercise_history, fmt_kg, logged_exercise_ids,
 };
-use crate::program::{Goal, PlannedExercise, Session, Split, fmt_rest};
+use crate::program::{PlannedExercise, Session, Split, fmt_rest};
 use crate::progression::next_target;
 use crate::standards::Athlete;
 use crate::units::Units;
@@ -31,7 +33,7 @@ pub const RULES: &str = "\
 - Train every muscle at least twice a week (ACSM 2026).
 - 10 to 20 hard sets per muscle per week; gains flatten past roughly 12 to 20 (Pelland et al.).
 - End sets 0 to 3 reps short of failure; failure is not required (Refalo 2023).
-- Strength goal: heavy main lifts, 3 sets of 3 to 6 reps, 3 minutes rest (ACSM 2026).
+- Strength goal: heavy main lifts, 3 sets of 3 to 6 reps (ACSM 2026), 3 minutes rest (ACSM 2009).
 - Rest at least 90 seconds between sets (Singer 2024).
 - Weekly volume counts a set fully for its main muscle and half for each helper muscle.
 - Progression: one more rep each session inside the rep range; once every set reaches the top \
@@ -47,9 +49,9 @@ from 65), at most 35% (Bosquet et al. 2013). After a break or on a climb, set 1 
 - Warm-up sets don't count toward volume, records or progression; drop sets count toward volume only.
 - Every workout starts with a general warm-up of about 8 minutes: 5 minutes of easy cardio, then up to \
 three full-range moves for the day's lifts, no long held stretches; warming up improved performance in 79% \
-of measures (Fradkin et al. 2010), and dynamic warm-ups help strength and power (McCrary et al. 2015).
+of measures (Fradkin et al. 2010), and cardio, then dynamic moves, is advised (Behm 2011).
 - Rough day (two of sleep, energy and soreness poor before a session): one set fewer on each exercise, \
-same weights; poor sleep hurts repeated hard sets more than strength itself (Knowles et al. 2018).
+same weights (the app's choice); too little sleep lowers strength (Knowles et al. 2018).
 - Training blocks: the last week of each block is a deload with half the sets, about 10% lighter and \
 2 more reps in reserve, on the usual days; athletes deload about every 5.6 weeks (Rogerson et al. 2024). \
 Deload workouts don't steer progression.
@@ -253,10 +255,7 @@ pub(crate) fn header(
     date: &dyn Fn(i64) -> String,
 ) {
     let s = &d.settings;
-    let goal = match s.goal {
-        Goal::Hypertrophy => "build muscle",
-        Goal::Strength => "get stronger",
-    };
+    let goal = s.aim().phrase();
     let equipment = s.equipment.iter().map(|e| e.name()).collect::<Vec<_>>();
     let _ = writeln!(out, "Today: {}", date(now_ms));
     let _ = writeln!(
@@ -274,6 +273,9 @@ pub(crate) fn header(
     if s.units == Units::Imperial {
         out.push_str("Weights are in pounds.\n");
     }
+    if let Some(line) = goal_line(d, now_ms, date) {
+        let _ = writeln!(out, "{line}");
+    }
     if s.split != Split::Auto {
         let _ = writeln!(out, "Split: {}.", s.split.name());
     }
@@ -289,6 +291,38 @@ pub(crate) fn header(
     if let Some(line) = block_line(d, week) {
         let _ = writeln!(out, "{line}");
     }
+}
+
+/// How the goal is going, as Progress shows it, and what the coach may say
+/// about it. `None` for the goals without a card.
+fn goal_line(d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) -> Option<String> {
+    let card = goal_card(d, now_ms, date)?;
+    let number = card.number.map(|(n, what)| format!("{n}, {what}."));
+    let parts = [
+        number,
+        card.line,
+        Some(format!("{}.", card.lifts.trim_end_matches('.'))),
+    ];
+    let so_far = parts.into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let advice = match d.settings.aim() {
+        Aim::LoseWeight if not_advised(d, now_ms).is_some() => {
+            "Say so when asked about weight, and give no pace, target or advice on losing weight beyond seeing a doctor."
+        }
+        Aim::LoseWeight => {
+            "This goal trains exactly like build muscle: lifting helps keep muscle while dieting (Sardeli et al. 2018), \
+            and strength gains hold up while muscle gains shrink (Murphy and Koehler 2022). In a study of 24 athletes, \
+            both groups kept their lean mass: the one losing about 0.7% of bodyweight a week gained some, and the one \
+            losing about 1% gained none (Garthe et al. 2011). That is the only study here on how fast to lose weight: \
+            quote it as it stands or give no rate, and don't turn it into a weight. The pace above is measured from \
+            weigh-ins; no target weight or rate has been set, by the app or the athlete. The app doesn't plan food: give no calorie numbers or diets."
+        }
+        _ => {
+            "This goal trains exactly like build muscle: looking toned means more muscle, less fat, or both, and light \
+            and heavy weights build similar muscle when sets go to failure (Lopez et al. 2021). The app doesn't plan food: give no calorie \
+            numbers or diets."
+        }
+    };
+    Some(format!("Goal so far: {so_far} {advice}"))
 }
 
 /// "Training block: week 4 of 6; week 6 is the deload.", when there's a block.
@@ -340,11 +374,14 @@ pub(crate) fn muscle_lines(out: &mut String, d: &AppData, since: i64) {
     }
 }
 
-/// The latest body measurements, oldest first, when there are any.
-pub(crate) fn body(out: &mut String, d: &AppData, date: &dyn Fn(i64) -> String) {
+/// The latest body measurements, oldest first, when there are any. Without
+/// the weigh-ins when losing weight is not advised: they would give a pace.
+pub(crate) fn body(out: &mut String, d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) {
     let units = d.settings.units;
+    let hide = d.settings.aim() == Aim::LoseWeight && not_advised(d, now_ms).is_some();
     let body: Vec<String> = Measure::ALL
         .iter()
+        .filter(|&&m| !(hide && m == Measure::Bodyweight))
         .filter_map(|&m| {
             let entries = series(&d.body, m);
             let recent = &entries[entries.len().saturating_sub(BODY_ENTRIES)..];
@@ -403,7 +440,7 @@ pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> Strin
 
     last_7_days(&mut out, d, now_ms);
 
-    body(&mut out, d, date);
+    body(&mut out, d, now_ms, date);
 
     let _ = writeln!(
         out,
@@ -693,6 +730,80 @@ mod tests {
             deload.contains(
                 "Training block: week 5 of 5, the deload week. Deload week: half the sets"
             )
+        );
+    }
+
+    #[test]
+    fn a_goal_with_a_card_reaches_the_coach() {
+        use crate::body::{BodyEntry, Measure};
+        let mut d = crate::testkit::athlete(2, 1);
+        let now = crate::testkit::NOW;
+        let read = |d: &AppData| context(d, now, crate::testkit::week(), &crate::testkit::date);
+        let before = read(&d);
+        assert!(before.contains("Settings: goal build muscle;"));
+        assert!(!before.contains("Goal so far"));
+
+        for (i, (ago, kg)) in [(14, 80.0), (0, 79.0)].into_iter().enumerate() {
+            d.add_body(BodyEntry {
+                id: i.to_string(),
+                at_ms: now - ago * DAY_MS,
+                measure: Measure::Bodyweight,
+                value: kg,
+                deleted: false,
+            });
+        }
+        // Weigh-ins alone change nothing for the goals without a card.
+        let plain = read(&d);
+        d.settings.set_aim(Aim::LoseWeight);
+        let text = read(&d);
+        assert!(text.contains("Settings: goal lose weight;"), "{text}");
+        let line = text.lines().find(|l| l.starts_with("Goal so far")).unwrap();
+        assert!(
+            line.starts_with(
+                "Goal so far: 79 kg, on 9 Dec 2026. 0.5 kg a week down. Steady. Lifts: "
+            ),
+            "{line}"
+        );
+        assert!(line.contains("trains exactly like build muscle"), "{line}");
+        assert!(
+            line.contains("both groups kept their lean mass: the one losing about 0.7% of bodyweight a week gained some, and the one losing about 1% gained none (Garthe et al. 2011)"),
+            "{line}"
+        );
+        assert!(
+            line.contains("no target weight or rate has been set"),
+            "{line}"
+        );
+        assert!(line.contains("no calorie numbers"), "{line}");
+        // That line and the goal's name are all that is added.
+        let same = text
+            .replace(&format!("{line}\n"), "")
+            .replace("goal lose weight", "goal build muscle");
+        assert_eq!(same, plain);
+
+        d.settings.height_cm = Some(210.0);
+        let text = read(&d);
+        let line = text.lines().find(|l| l.starts_with("Goal so far")).unwrap();
+        assert!(
+            line.contains("Your weight is already low for your height."),
+            "{line}"
+        );
+        assert!(
+            line.contains("no pace, target or advice on losing weight"),
+            "{line}"
+        );
+        assert!(!line.contains("Garthe") && !text.contains("210"), "{text}");
+        // Nor the weigh-ins a pace could be worked out from.
+        assert!(!text.contains("- Bodyweight:"), "{text}");
+        d.settings.set_aim(Aim::BuildMuscle);
+        assert!(read(&d).contains("- Bodyweight: 80 kg"));
+
+        d.settings.set_aim(Aim::ToneUp);
+        let text = read(&d);
+        assert!(text.contains("Settings: goal tone up;"));
+        let line = text.lines().find(|l| l.starts_with("Goal so far")).unwrap();
+        assert!(
+            line.contains("build similar muscle when sets go to failure (Lopez et al. 2021)"),
+            "{line}"
         );
     }
 
