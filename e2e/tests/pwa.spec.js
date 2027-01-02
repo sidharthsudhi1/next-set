@@ -38,6 +38,19 @@ test('manifest and icons are valid', async ({ page, request }) => {
   expect(pngSize(await touch.body())).toEqual([180, 180]);
 });
 
+test('a shared link has a preview image, which is not kept offline', async ({ page, request }) => {
+  await open(page);
+  const meta = (name) => page.locator(`meta[property="${name}"]`).getAttribute('content');
+  const image = new URL(await meta('og:image'));
+  expect(image.protocol).toBe('https:');
+  const file = path.posix.basename(image.pathname);
+  const res = await request.get(new URL(file, page.url()).href);
+  expect(res.ok()).toBe(true);
+  expect(pngSize(await res.body()).map(String)).toEqual([await meta('og:image:width'), await meta('og:image:height')]);
+  await waitForOfflineReady(page);
+  expect(await cachedPaths(page)).not.toContain(`/${file}`);
+});
+
 test.describe('install (Chromium)', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Uses Chrome DevTools APIs');
 
