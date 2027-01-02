@@ -334,10 +334,10 @@ fn App() -> impl IntoView {
         <main>
             {move || {
                 let tab = tab.get();
-                // A switch of units builds the screen again. Not Program:
-                // that would clear a setup form being filled in.
-                if tab != Tab::Program {
-                    units.track();
+                // A switch of units builds Today again. The other screens
+                // follow it themselves, so nothing typed there is lost.
+                if tab == Tab::Today {
+                    units.get();
                 }
                 match tab {
                     Tab::Today => view! { <workout_tab::WorkoutTab /> }.into_any(),
@@ -402,7 +402,7 @@ fn App() -> impl IntoView {
             // Built again if the unit changes under it, from another copy of
             // the app or the cloud.
             {move || {
-                units.track();
+                units.get();
                 view! { <workout_tab::ActiveWorkout /> }
             }}
         </Show>

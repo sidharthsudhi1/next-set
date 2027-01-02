@@ -9,6 +9,7 @@ use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{Ticker, fmt_int, set_word};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
+use crate::units::units;
 use crate::workout_tab::ask_coach;
 use crate::{fmt_date, local_week, now_ms, scroll_to_top};
 use engine::body::{BodyEntry, Measure, series};
@@ -980,14 +981,14 @@ pub fn read_birth_year(text: &str) -> Result<Option<u16>, &'static str> {
 #[component]
 fn Body() -> impl IntoView {
     let state = expect_context::<RwSignal<AppData>>();
-    let units = state.with_untracked(|d| d.settings.units);
+    let units = units(state);
     let measure = RwSignal::new(Measure::Bodyweight);
     let value = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
     let add = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let m = measure.get_untracked();
-        match value.with_untracked(|text| read_measure(text, m, units)) {
+        match value.with_untracked(|text| read_measure(text, m, units.get_untracked())) {
             Ok(stored) => {
                 state.update(|d| {
                     d.add_body(BodyEntry {
@@ -1045,7 +1046,7 @@ fn Body() -> impl IntoView {
                     </select>
                 </label>
                 <label>
-                    {move || format!("Value in {}", unit_word(measure.get(), units))}
+                    {move || format!("Value in {}", unit_word(measure.get(), units.get()))}
                     <input
                         type="text"
                         inputmode="decimal"

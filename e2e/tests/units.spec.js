@@ -106,6 +106,58 @@ test('switching with a workout minimised', async ({ page }) => {
   expect(await weightsStored(page)).toEqual(before);
 });
 
+/** Another open copy of the app saves the other unit. */
+async function switchedElsewhere(page, units) {
+  const other = await page.context().newPage();
+  await other.goto('/manifest.webmanifest');
+  await other.evaluate((u) => {
+    const d = JSON.parse(localStorage.getItem('gym-trainer'));
+    d.settings.units = u;
+    localStorage.setItem('gym-trainer', JSON.stringify(d));
+  }, units);
+  await other.close();
+}
+
+test('a workout on screen follows a switch made in another copy', async ({ page }) => {
+  await benched(page, 60);
+  await startSession(page, 'Upper A');
+  await expect(page.getByLabel('Weight in kg').last()).toBeVisible();
+  const before = await weightsStored(page);
+  await switchedElsewhere(page, 'Imperial');
+  await expect(page.getByLabel('Weight in lb').nth(before[0].indexOf(60))).toHaveValue('132.3');
+  await expect(tag(page)).toContainText('lb');
+  await noKilograms(main(page));
+  expect(await weightsStored(page)).toEqual(before);
+});
+
+test('the finish summary follows a switch', async ({ page }) => {
+  await open(page);
+  await makePlan(page);
+  await startSession(page, 'Upper A');
+  await logSet(page, 0, { kg: 60, reps: 8 });
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await expect(page.locator('section.summary .tag-num')).toHaveText('480 kg');
+  await settings(page);
+  await setUnits(page, 'lb, in');
+  await expect(page.locator('section.summary .tag-num')).toHaveText('1,058 lb');
+});
+
+test('Body follows a switch and keeps what is typed', async ({ page }) => {
+  await open(page);
+  await seed(page, data({ body: [{ id: 'a', at_ms: Date.now() - DAY, measure: 'bodyweight', value: 80 }] }));
+  await tab(page, 'Progress');
+  await page.getByRole('group', { name: 'Progress views' }).getByRole('button', { name: 'Body' }).click();
+  await page.getByLabel('Value in kg').fill('180');
+  await settings(page);
+  await setUnits(page, 'lb, in');
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByLabel('Value in lb')).toHaveValue('180');
+  await expect(page.locator('.tag .body-now')).toHaveText('176.4 lb');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.locator('.tag .body-now')).toHaveText('180 lb');
+  expect((await stored(page)).body[1].value).toBeCloseTo(180 * LB, 3);
+});
+
 /** Progress on `part`, with these workouts and measurements, in pounds. */
 async function progress(page, part, extra) {
   await open(page);
