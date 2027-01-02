@@ -9,6 +9,8 @@ use wasm_bindgen_futures::JsFuture;
 pub const KEY: &str = "gym-trainer";
 /// Saved data that can't be read is parked here instead of being overwritten.
 const RESCUE_KEY: &str = "gym-trainer-unreadable";
+/// Set once the home screen guide is skipped or done, on this phone only.
+const GUIDE_KEY: &str = "gym-trainer-install-guide";
 
 fn local() -> Option<web_sys::Storage> {
     window().local_storage().ok().flatten()
@@ -51,8 +53,29 @@ pub fn request_persistence(result: RwSignal<Option<bool>>) {
     });
 }
 
+pub fn guide_seen() -> bool {
+    local().is_some_and(|s| s.get_item(GUIDE_KEY).ok().flatten().is_some())
+}
+
+pub fn set_guide_seen() {
+    if let Some(store) = local() {
+        let _ = store.set_item(GUIDE_KEY, "seen");
+    }
+}
+
+/// Saves a backup file and notes when. Returns what to tell the lifter.
+pub fn export(state: RwSignal<AppData>) -> &'static str {
+    match state.with_untracked(download_backup) {
+        Ok(()) => {
+            state.update(|d| d.last_backup_ms = Some(crate::now_ms()));
+            "Backup saved."
+        }
+        Err(_) => "Export failed.",
+    }
+}
+
 /// Downloads all data as a dated JSON file.
-pub fn download_backup(data: &AppData) -> Result<(), JsValue> {
+fn download_backup(data: &AppData) -> Result<(), JsValue> {
     let parts = js_sys::Array::of1(&JsValue::from_str(&data.to_json()));
     let options = web_sys::BlobPropertyBag::new();
     options.set_type("application/json");

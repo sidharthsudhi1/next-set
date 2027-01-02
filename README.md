@@ -45,10 +45,12 @@ It plans your week from published research, sets every weight, and runs the work
 
 ## Get started
 
-Open **[sidharthsudhi1.github.io/next-set](https://sidharthsudhi1.github.io/next-set/)** on your phone and add it to your home screen:
+Open **[sidharthsudhi1.github.io/next-set](https://sidharthsudhi1.github.io/next-set/)** on your phone. The first screen shows how to add it to your home screen, with the steps for your browser:
 
 - **iPhone:** open the site in Safari, tap Share, then Add to Home Screen.
-- **Android:** open the site in Chrome and tap Install app.
+- **Android:** open the site in Chrome and tap Install app, or ⋮ then Add to home screen.
+
+On an iPhone, do this before you make a plan: the home screen app keeps its own data and starts empty. If you already have a plan, Settings has the steps to take it with you.
 
 > [!IMPORTANT]
 > Your data lives in that phone's browser storage, and phones can clear website data. Export a backup file from Settings every week or two, or set up cloud backup (part of the [coach](#add-the-ai-coach)).
