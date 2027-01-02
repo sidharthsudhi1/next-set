@@ -14,6 +14,7 @@ mod rest_alert;
 mod sheet;
 mod storage;
 mod sync;
+mod units;
 mod workout_tab;
 
 use engine::data::AppData;
@@ -315,6 +316,7 @@ fn App() -> impl IntoView {
         (Tab::Coach, "Coach", Icon::Message),
     ];
     let settings = RwSignal::new(false);
+    let units = units::units(state);
 
     let shell = move || {
         view! {
@@ -330,11 +332,19 @@ fn App() -> impl IntoView {
             </button>
         </header>
         <main>
-            {move || match tab.get() {
-                Tab::Today => view! { <workout_tab::WorkoutTab /> }.into_any(),
-                Tab::Program => view! { <plan_tab::PlanTab /> }.into_any(),
-                Tab::Progress => view! { <progress_tab::ProgressTab /> }.into_any(),
-                Tab::Coach => view! { <coach_tab::CoachTab /> }.into_any(),
+            {move || {
+                let tab = tab.get();
+                // A switch of units builds the screen again. Not Program:
+                // that would clear a setup form being filled in.
+                if tab != Tab::Program {
+                    units.track();
+                }
+                match tab {
+                    Tab::Today => view! { <workout_tab::WorkoutTab /> }.into_any(),
+                    Tab::Program => view! { <plan_tab::PlanTab /> }.into_any(),
+                    Tab::Progress => view! { <progress_tab::ProgressTab /> }.into_any(),
+                    Tab::Coach => view! { <coach_tab::CoachTab /> }.into_any(),
+                }
             }}
         </main>
         <sheet::Sheet open=settings title="Settings">
