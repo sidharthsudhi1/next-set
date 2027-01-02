@@ -16,7 +16,7 @@ MAX_TOKENS = "700"
 
 # Rest alerts are signed with your own key pair (VAPID). This is the contact
 # the push services see: your site's address or a mailto: link.
-VAPID_SUBJECT = "https://sidharthsudhi1.github.io/next-set/"
+VAPID_SUBJECT = "https://sidharthsudhi1.github.io/zero-one/"
 
 # Secrets are set with `npx wrangler secret put`, never written here:
 # DEEPINFRA_API_KEY and COACH_CODE. The rest alert keys, VAPID_PUBLIC_KEY and

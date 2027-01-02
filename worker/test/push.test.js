@@ -18,7 +18,7 @@ const RFC = {
 };
 const subscription = { endpoint: 'https://web.push.apple.com/QGuQyavXutnMH9', keys: { p256dh: RFC.uaPublic, auth: RFC.auth } };
 // A VAPID key pair: the RFC's sender keys will do.
-const keys = { publicKey: RFC.asPublic, privateKey: RFC.asPrivate, subject: 'https://sidharthsudhi1.github.io/next-set/' };
+const keys = { publicKey: RFC.asPublic, privateKey: RFC.asPrivate, subject: 'https://sidharthsudhi1.github.io/zero-one/' };
 
 /** Undoes `encrypt` the way the phone does, with the RFC's receiver key. */
 async function decrypt(body) {
