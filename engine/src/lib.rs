@@ -12,6 +12,7 @@ pub mod coach;
 pub mod cues;
 pub mod data;
 pub mod demos;
+pub mod goal_card;
 pub mod log;
 pub mod memory;
 pub mod notice;

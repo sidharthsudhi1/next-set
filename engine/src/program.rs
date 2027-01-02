@@ -65,6 +65,9 @@ pub struct Settings {
     /// Year of birth, so the age stays right as years pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub born: Option<u16>,
+    /// In centimetres. Only to tell when someone is already light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_cm: Option<f32>,
     /// Kilograms or pounds. Only how weights are planned and shown:
     /// everything stored stays in kilograms and centimetres.
     #[serde(default, skip_serializing_if = "is_metric")]
@@ -298,6 +301,7 @@ impl Default for Settings {
             block_weeks: DEFAULT_BLOCK_WEEKS,
             sex: None,
             born: None,
+            height_cm: None,
             units: Units::Metric,
             track: None,
         }
