@@ -7,6 +7,7 @@ use crate::body_map::body_map;
 use crate::coach::{CHECKIN, Mode, configured, new_id};
 use crate::exercise_sheet::ExerciseSheet;
 use crate::fx::{Ticker, fmt_int, set_word};
+use crate::height::{Height, HeightField};
 use crate::icons::{Icon, Svg};
 use crate::sheet::Sheet;
 use crate::units::units;
@@ -1074,13 +1075,29 @@ fn AboutYou() -> impl IntoView {
     let born = RwSignal::new(
         state.with_untracked(|d| d.settings.born.map(|y| y.to_string()).unwrap_or_default()),
     );
-    let error = RwSignal::new(None::<&'static str>);
+    let error = RwSignal::new(None::<String>);
+    let units = units(state);
+    let height = Height::new(state.with_untracked(|d| d.settings.height_cm));
+    let save_height = move |()| {
+        let unit = units.get_untracked();
+        match height.read(unit) {
+            Ok(cm) => {
+                state.update(|d| d.settings.height_cm = cm);
+                // What is being typed stays as it is.
+                for other in Units::ALL.into_iter().filter(|u| *u != unit) {
+                    height.show(cm, other);
+                }
+                error.set(None);
+            }
+            Err(why) => error.set(Some(why)),
+        }
+    };
     let save_born = move |_| match born.with_untracked(|text| read_birth_year(text)) {
         Ok(year) => {
             state.update(|d| d.settings.born = year);
             error.set(None);
         }
-        Err(why) => error.set(Some(why)),
+        Err(why) => error.set(Some(why.to_string())),
     };
     view! {
         <section class="card body-form about-you">
@@ -1118,6 +1135,7 @@ fn AboutYou() -> impl IntoView {
                     />
                 </label>
             </div>
+            <HeightField height on_change=save_height />
             <p class="form-error" aria-live="polite">{move || error.get()}</p>
         </section>
     }

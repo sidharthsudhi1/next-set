@@ -4,17 +4,19 @@
 use crate::body_map::share_map;
 use crate::coach::new_id;
 use crate::exercise_sheet::ExerciseSheet;
+use crate::height::{Height, HeightField};
 use crate::icons::{Icon, Svg};
 use crate::progress_tab::{read_birth_year, read_measure};
 use crate::sheet::Sheet;
 use crate::units::{UnitsPicker, units};
 use crate::workout_tab::gear;
 use crate::{fmt_length, local_week, now_ms};
+use engine::aim::Aim;
 use engine::block::{BLOCK_WEEKS, DELOAD_ADVICE};
 use engine::body::{BodyEntry, Measure, series};
 use engine::catalog::{CATALOG, Equipment, Joint, Muscle, alternatives, exercise, strains};
 use engine::data::AppData;
-use engine::program::{FOCUS_EXTRA, Goal, Plan, Settings, Split, fmt_rest, generate};
+use engine::program::{FOCUS_EXTRA, Plan, Settings, Split, fmt_rest, generate};
 use engine::standards::Sex;
 use engine::volume::{fmt_sets, plan_frequency, plan_volume, session_volume, sets};
 use leptos::prelude::*;
@@ -22,10 +24,7 @@ use leptos::prelude::*;
 /// "Build muscle · 4 days · 60 min · 10 sets per muscle", plus focus muscles
 /// and spared joints when there are any.
 fn describe(s: &Settings) -> String {
-    let goal = match s.goal {
-        Goal::Hypertrophy => "Build muscle",
-        Goal::Strength => "Get stronger",
-    };
+    let goal = s.aim().name();
     let split = if s.split == Split::Auto {
         String::new()
     } else {
@@ -55,6 +54,16 @@ fn left_out(spare: &[Joint]) -> Vec<&'static str> {
         .collect()
 }
 
+/// The value of a goal's option.
+fn aim_value(aim: Aim) -> &'static str {
+    match aim {
+        Aim::BuildMuscle => "hypertrophy",
+        Aim::GetStronger => "strength",
+        Aim::LoseWeight => "lose-weight",
+        Aim::ToneUp => "tone-up",
+    }
+}
+
 fn name(id: &str) -> &'static str {
     exercise(id).map_or("Unknown exercise", |e| e.name)
 }
@@ -74,6 +83,8 @@ pub fn PlanTab() -> impl IntoView {
     let born =
         RwSignal::new(form.with_untracked(|f| f.born.map(|y| y.to_string()).unwrap_or_default()));
     let bodyweight = RwSignal::new(String::new());
+    let height = Height::new(form.with_untracked(|f| f.height_cm));
+    let losing = Memo::new(move |_| form.with(|f| f.aim() == Aim::LoseWeight));
     let error = RwSignal::new(None::<String>);
     let make_plan = move |_| {
         let mut settings = form.get_untracked();
@@ -91,6 +102,12 @@ pub fn PlanTab() -> impl IntoView {
                     Err(why) => return error.set(Some(why)),
                 }
             }
+            if losing.get_untracked() {
+                match height.read(units.get_untracked()) {
+                    Ok(cm) => settings.height_cm = cm,
+                    Err(why) => return error.set(Some(why)),
+                }
+            }
         }
         error.set(None);
         state.update(|d| {
@@ -100,6 +117,7 @@ pub fn PlanTab() -> impl IntoView {
             if !first {
                 settings.sex = d.settings.sex;
                 settings.born = d.settings.born;
+                settings.height_cm = d.settings.height_cm;
             }
             if let Some(value) = weigh_in {
                 d.add_body(BodyEntry {
@@ -155,10 +173,7 @@ pub fn PlanTab() -> impl IntoView {
                     <p class="tag-sub">
                         {move || {
                             form.with(|f| {
-                                let goal = match f.goal {
-                                    Goal::Hypertrophy => "Build muscle",
-                                    Goal::Strength => "Get stronger",
-                                };
+                                let goal = f.aim().name();
                                 format!("{goal} · {} min · {}-week blocks", f.session_minutes, f.block_weeks)
                             })
                         }}
@@ -194,17 +209,26 @@ pub fn PlanTab() -> impl IntoView {
             <label>
                 "Goal"
                 <select on:change:target=move |ev| {
-                    let goal = if ev.target().value() == "strength" { Goal::Strength } else { Goal::Hypertrophy };
-                    form.update(|f| f.goal = goal);
+                    let value = ev.target().value();
+                    if let Some(aim) = Aim::ALL.into_iter().find(|&a| aim_value(a) == value) {
+                        form.update(|f| f.set_aim(aim));
+                    }
                 }>
-                    <option value="hypertrophy" selected=initial.goal == Goal::Hypertrophy>
-                        "Build muscle"
-                    </option>
-                    <option value="strength" selected=initial.goal == Goal::Strength>
-                        "Get stronger"
-                    </option>
+                    {Aim::ALL
+                        .into_iter()
+                        .map(|a| {
+                            view! {
+                                <option value=aim_value(a) selected=initial.aim() == a>
+                                    {a.name()}
+                                </option>
+                            }
+                        })
+                        .collect_view()}
                 </select>
             </label>
+            <p class="muted hint goal-hint" aria-live="polite">
+                {move || form.with(|f| f.aim().hint())}
+            </p>
             <label>
                 "Split"
                 <select
@@ -442,6 +466,9 @@ pub fn PlanTab() -> impl IntoView {
                                 />
                             </label>
                         </div>
+                    </Show>
+                    <Show when=move || losing.get()>
+                        <HeightField height />
                     </Show>
                 </section>
             </Show>
