@@ -1,4 +1,4 @@
-//! Training rules for the Next Set app: exercise catalogue, program
+//! Training rules for the Zero-One app: exercise catalogue, program
 //! generator, volume accounting, workout log and stored data.
 //! Pure Rust with no browser code, so `cargo test -p engine` runs natively.
 

@@ -1,8 +1,8 @@
-//! Reads a Next Set backup file and prints how its workouts went against the
+//! Reads a Zero-One backup file and prints how its workouts went against the
 //! app's targets. It checks gap 10 in the feature plan: does one more rep a
 //! session outrun real strength, so that sets keep falling short?
 //!
-//!     cargo run -p engine --example log_audit -- path/to/next-set-backup.json
+//!     cargo run -p engine --example log_audit -- path/to/zero-one-backup.json
 //!
 //! It only reads the file and prints counts: it writes and sends nothing.
 //! Keep the backup and what this prints out of the repository.

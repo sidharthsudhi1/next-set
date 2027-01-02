@@ -1,4 +1,4 @@
-# Contributing to Next Set
+# Contributing to Zero-One
 
 Thanks for helping. This is a personal project, so replies can be slow and not every idea will fit.
 

@@ -1,5 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Next Set">
-  <rect width="32" height="32" rx="6" fill="#0a0a0a"/>
-  <rect x="2" y="5" width="28" height="22" rx="2.5" fill="#f4f4f0"/>
-  <path fill="#0a0a0a" transform="matrix(0.02072 0 0 -0.02072 8.27 23.25)" d="M23 199V501Q23 596 79.0 654.0Q135 712 228 712Q321 712 377.0 654.0Q433 596 433 501V199Q433 104 377.0 46.0Q321 -12 228 -12Q135 -12 79.0 46.0Q23 104 23 199ZM267 189V511Q267 537 256.5 553.0Q246 569 228 569Q210 569 199.5 553.0Q189 537 189 511V189Q189 163 199.5 147.0Q210 131 228 131Q246 131 256.5 147.0Q267 163 267 189Z M565 700H711Q716 700 719.5 696.5Q723 693 723 688V12Q723 7 719.5 3.5Q716 0 711 0H569Q564 0 560.5 3.5Q557 7 557 12V539Q557 544 552 544L478 540Q466 540 466 551L464 657Q464 667 474 670L550 697Q558 700 565 700Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Zero-One">
+  <rect width="256" height="256" rx="48" fill="#0a0a0a"/>
+  <path fill="#f4f4f0" fill-rule="evenodd" transform="translate(5.12 5.12) scale(0.96)" d="M128 16 A80 80 0 0 1 208 96 V160 A80 80 0 0 1 48 160 V96 A80 80 0 0 1 128 16 Z M118 60 H156 V196 H116 V104 H90 V88 Z"/>
 </svg>
