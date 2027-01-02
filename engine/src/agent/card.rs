@@ -178,7 +178,7 @@ pub fn card(
         Intent::Checkin => {
             last_7_days(&mut out, d, now_ms);
             lifts(&mut out, d, now_ms);
-            body(&mut out, d, date);
+            body(&mut out, d, now_ms, date);
         }
         Intent::Ask | Intent::Change | Intent::Chat => {}
     }
@@ -338,6 +338,25 @@ mod tests {
         assert!(!card_for(&d, Intent::Change).contains("## Lifts"));
         // With one workout of each lift there is nothing to compare.
         assert!(!card_for(&athlete(0, 1), Intent::Checkin).contains("## Lifts"));
+    }
+
+    #[test]
+    fn a_checkin_leaves_out_weigh_ins_when_losing_weight_is_not_advised() {
+        let mut d = athlete(3, 2);
+        for (i, kg) in [60.0, 59.0].into_iter().enumerate() {
+            d.body.push(BodyEntry {
+                id: i.to_string(),
+                at_ms: NOW - crate::testkit::DAY * (14 - 14 * i as i64),
+                measure: Measure::Bodyweight,
+                value: kg,
+                deleted: false,
+            });
+        }
+        d.settings.set_aim(crate::aim::Aim::LoseWeight);
+        assert!(card_for(&d, Intent::Checkin).contains("- Bodyweight: 60 kg"));
+        d.settings.born = Some(2011);
+        let text = card_for(&d, Intent::Checkin);
+        assert!(!text.contains("- Bodyweight"), "{text}");
     }
 
     #[test]

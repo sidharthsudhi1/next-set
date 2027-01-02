@@ -371,11 +371,14 @@ pub(crate) fn muscle_lines(out: &mut String, d: &AppData, since: i64) {
     }
 }
 
-/// The latest body measurements, oldest first, when there are any.
-pub(crate) fn body(out: &mut String, d: &AppData, date: &dyn Fn(i64) -> String) {
+/// The latest body measurements, oldest first, when there are any. Without
+/// the weigh-ins when losing weight is not advised: they would give a pace.
+pub(crate) fn body(out: &mut String, d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) {
     let units = d.settings.units;
+    let hide = d.settings.aim() == Aim::LoseWeight && not_advised(d, now_ms).is_some();
     let body: Vec<String> = Measure::ALL
         .iter()
+        .filter(|&&m| !(hide && m == Measure::Bodyweight))
         .filter_map(|&m| {
             let entries = series(&d.body, m);
             let recent = &entries[entries.len().saturating_sub(BODY_ENTRIES)..];
@@ -434,7 +437,7 @@ pub fn context(d: &AppData, now_ms: i64, week: Week, date: &dyn Fn(i64) -> Strin
 
     last_7_days(&mut out, d, now_ms);
 
-    body(&mut out, d, date);
+    body(&mut out, d, now_ms, date);
 
     let _ = writeln!(
         out,
@@ -779,6 +782,10 @@ mod tests {
             "{line}"
         );
         assert!(!line.contains("Garthe") && !text.contains("210"), "{text}");
+        // Nor the weigh-ins a pace could be worked out from.
+        assert!(!text.contains("- Bodyweight:"), "{text}");
+        d.settings.set_aim(Aim::BuildMuscle);
+        assert!(read(&d).contains("- Bodyweight: 80 kg"));
 
         d.settings.set_aim(Aim::ToneUp);
         let text = read(&d);
