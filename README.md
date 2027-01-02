@@ -7,11 +7,11 @@
 **A digital personal trainer that works offline.**<br>
 It plans your week from published research, sets every weight, and runs the workout with you.
 
-[![Build](https://github.com/sidharthsudhi1/next-set/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/sidharthsudhi1/next-set/actions/workflows/pages.yml)
+[![Build](https://github.com/sidharthsudhi1/zero-one/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/sidharthsudhi1/zero-one/actions/workflows/pages.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-1670d0)](LICENSE)
 [![Built with Rust and Leptos](https://img.shields.io/badge/Rust-Leptos-1670d0?logo=rust)](https://leptos.dev)
 
-[**Open the app**](https://sidharthsudhi1.github.io/next-set/) · [Get started](#get-started) · [Make your own copy](#make-your-own-copy) · [AI coach](#ai-coach) · [The research](#the-rules-it-follows) · [Development](#development)
+[**Open the app**](https://sidharthsudhi1.github.io/zero-one/) · [Get started](#get-started) · [Make your own copy](#make-your-own-copy) · [AI coach](#ai-coach) · [The research](#the-rules-it-follows) · [Development](#development)
 
 </div>
 
@@ -45,7 +45,7 @@ It plans your week from published research, sets every weight, and runs the work
 
 ## Get started
 
-Open **[sidharthsudhi1.github.io/next-set](https://sidharthsudhi1.github.io/next-set/)** on your phone and add it to your home screen:
+Open **[sidharthsudhi1.github.io/zero-one](https://sidharthsudhi1.github.io/zero-one/)** on your phone and add it to your home screen:
 
 - **iPhone:** open the site in Safari, tap Share, then Add to Home Screen.
 - **Android:** open the site in Chrome and tap Install app.
@@ -63,11 +63,11 @@ Good to know:
 
 Everything below happens in a web browser. You need a free [GitHub](https://github.com/signup) account. You don't need to install anything.
 
-1. Open [this repository](https://github.com/sidharthsudhi1/next-set) and click **Fork**, then **Create fork**.
+1. Open [this repository](https://github.com/sidharthsudhi1/zero-one) and click **Fork**, then **Create fork**.
 2. In your fork, open the **Actions** tab and click **I understand my workflows, go ahead and enable them**.
 3. Open **Settings**, then **Pages** in the left menu. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 4. Open the **Actions** tab, click **Deploy to GitHub Pages** on the left, then **Run workflow**, then the green **Run workflow** button.
-5. Wait for the run to show a green tick, about 5 minutes. Your app is now live at `https://<your-github-username>.github.io/next-set/`.
+5. Wait for the run to show a green tick, about 5 minutes. Your app is now live at `https://<your-github-username>.github.io/zero-one/`.
 
 Your copy rebuilds itself whenever its `main` branch changes. To get later updates from this repository, open your fork on GitHub and click **Sync fork**.
 
@@ -224,7 +224,7 @@ The browser suite covers planning, logging, the rest timer, workout summaries an
 
 `app/dist` is a plain static site, so any free static host works (Cloudflare Pages, GitHub Pages, Netlify). They all serve HTTPS, which the service worker needs. If the site lives under a subpath, such as a GitHub Pages project site, build with `trunk build --release --public-url /<repo-name>/`.
 
-This repo deploys itself to GitHub Pages. On every push to `main`, [`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the rules and Worker tests, builds with `--public-url /next-set/` and publishes `app/dist`. Pull requests run the same build without publishing.
+This repo deploys itself to GitHub Pages. On every push to `main`, [`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the rules and Worker tests, builds with `--public-url /zero-one/` and publishes `app/dist`. Pull requests run the same build without publishing.
 
 ### Coach from the terminal
 
