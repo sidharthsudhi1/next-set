@@ -23,8 +23,8 @@ const MANY: usize = 4;
 const EARLY_MS: i64 = DAY_MS / 2;
 /// No pace from a weigh-in older than this.
 const STALE_MS: i64 = 14 * DAY_MS;
-/// Percent of bodyweight a week. In athletes, 0.7 kept more muscle than 1.4
-/// (Garthe et al. 2011).
+/// Percent of bodyweight a week. Athletes losing about 0.7 gained lean mass,
+/// and those losing about 1 did not (Garthe et al. 2011).
 const FAST: f32 = 1.0;
 /// Less than this either way is level.
 const LEVEL: f32 = 0.25;
@@ -162,7 +162,9 @@ fn pace_line(percent: f32, kg: f32, units: Units) -> String {
         units.weight()
     );
     if percent > FAST {
-        format!("{much} down. That's fast: in a study of athletes, slower loss kept more muscle.")
+        format!(
+            "{much} down. That's fast: in a study of athletes, only those losing more slowly gained lean mass."
+        )
     } else if percent >= LEVEL {
         format!("{much} down. Steady.")
     } else if percent >= -LEVEL {
@@ -302,7 +304,7 @@ mod tests {
     #[test]
     fn pace_bounds() {
         let say = |percent: f32| pace_line(percent, percent * 0.8, Units::Metric);
-        let fast = "0.8 kg a week down. That's fast: in a study of athletes, slower loss kept more muscle.";
+        let fast = "0.8 kg a week down. That's fast: in a study of athletes, only those losing more slowly gained lean mass.";
         assert_eq!(say(1.01), fast);
         assert_eq!(say(1.0), "0.8 kg a week down. Steady.");
         assert_eq!(say(0.25), "0.2 kg a week down. Steady.");

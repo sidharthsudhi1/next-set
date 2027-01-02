@@ -309,13 +309,14 @@ fn goal_line(d: &AppData, now_ms: i64, date: &dyn Fn(i64) -> String) -> Option<S
             "Say so when asked about weight, and give no pace, target or advice on losing weight beyond seeing a doctor."
         }
         Aim::LoseWeight => {
-            "This goal trains exactly like build muscle: lifting helps keep muscle, and strength still improves while \
-            losing weight (Murphy and Koehler 2022). In a study of athletes, losing 0.7% of bodyweight a week kept more \
-            muscle than 1.4% (Garthe et al. 2011). The app doesn't plan food: give no calorie numbers or diets."
+            "This goal trains exactly like build muscle: lifting helps keep muscle while dieting (Sardeli et al. 2018), \
+            and strength gains hold up while muscle gains shrink (Murphy and Koehler 2022). In a study of 24 athletes, \
+            the group losing about 0.7% of bodyweight a week gained lean mass, and the one losing about 1% did not \
+            (Garthe et al. 2011). The app doesn't plan food: give no calorie numbers or diets."
         }
         _ => {
             "This goal trains exactly like build muscle: looking toned means more muscle, less fat, or both, and light \
-            and heavy weights build similar muscle (Lopez et al. 2021). The app doesn't plan food: give no calorie \
+            and heavy weights build similar muscle when sets go to failure (Lopez et al. 2021). The app doesn't plan food: give no calorie \
             numbers or diets."
         }
     };
@@ -762,7 +763,10 @@ mod tests {
             "{line}"
         );
         assert!(line.contains("trains exactly like build muscle"), "{line}");
-        assert!(line.contains("Garthe et al. 2011"), "{line}");
+        assert!(
+            line.contains("about 0.7% of bodyweight a week gained lean mass, and the one losing about 1% did not (Garthe et al. 2011)"),
+            "{line}"
+        );
         assert!(line.contains("no calorie numbers"), "{line}");
         // That line and the goal's name are all that is added.
         let same = text
@@ -791,7 +795,10 @@ mod tests {
         let text = read(&d);
         assert!(text.contains("Settings: goal tone up;"));
         let line = text.lines().find(|l| l.starts_with("Goal so far")).unwrap();
-        assert!(line.contains("Lopez et al. 2021"), "{line}");
+        assert!(
+            line.contains("build similar muscle when sets go to failure (Lopez et al. 2021)"),
+            "{line}"
+        );
     }
 
     #[test]

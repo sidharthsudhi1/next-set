@@ -1,7 +1,7 @@
 //! The goals an athlete can pick. Lose weight and Tone up train exactly like
-//! Build muscle: in an energy deficit lifting still builds strength, though
-//! less muscle (Murphy and Koehler 2022), and muscle growth is similar across
-//! loads (Lopez et al. 2021). They differ in what Progress shows.
+//! Build muscle: lifting helps keep muscle while dieting (Sardeli et al. 2018),
+//! strength gains hold up in an energy deficit (Murphy and Koehler 2022), and
+//! muscle growth is similar across loads (Lopez et al. 2021). They differ in what Progress shows.
 
 use crate::program::{Goal, Settings};
 use serde::{Deserialize, Serialize};
