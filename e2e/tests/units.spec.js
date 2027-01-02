@@ -1,4 +1,4 @@
-import { test, expect, open, tab, settings, setUnits, makePlan, resume, seed, stored, startSession, logSet, DAY } from './helpers.js';
+import { test, expect, open, tab, settings, setUnits, makePlan, resume, seed, stored, startSession, logSet, data, workout, DAY } from './helpers.js';
 
 const LB = 0.45359237;
 const main = (page) => page.locator('main');
@@ -103,4 +103,87 @@ test('switching with a workout minimised', async ({ page }) => {
   await expect(page.getByLabel('Weight in lb').nth(first)).toHaveValue('132.3');
   await noKilograms(main(page));
   expect(await weightsStored(page)).toEqual(before);
+});
+
+/** Progress on `part`, with these workouts and measurements, in pounds. */
+async function progress(page, part, extra) {
+  await open(page);
+  const d = data(extra);
+  d.settings.units = 'Imperial';
+  await seed(page, d);
+  await tab(page, 'Progress');
+  await page.getByRole('group', { name: 'Progress views' }).getByRole('button', { name: part }).click();
+}
+
+test('lifts and records in pounds', async ({ page }) => {
+  const logs = [
+    workout(Date.now() - 2 * DAY, [['bench-press', [[95, 5, 2]]]]),
+    workout(Date.now() - DAY, [['bench-press', [[100, 5, 2]]]]),
+  ];
+  await progress(page, 'Overview', { logs });
+  await expect(page.locator('section.stats')).toContainText('Lb, last 7 days');
+  // 975 kg over the two days.
+  await expect(page.locator('ul.workouts li').first()).toContainText('1,102 lb');
+  await noKilograms(main(page));
+
+  await page.getByRole('group', { name: 'Progress views' }).getByRole('button', { name: 'Lifts' }).click();
+  await expect(page.locator('button.lift')).toContainText('est. max 272 lb');
+  await page.locator('button.lift').click();
+  await expect(page.locator('.lift-page .tag-num')).toHaveText('272 lb');
+  await expect(page.locator('ul.records li').first()).toContainText('220.5 lb');
+  await expect(page.locator('ul.hist li').first()).toContainText('220.5 lb × 5 @ RIR 2');
+  await expect(page.getByRole('img', { name: 'Estimated max went from 258 to 272 lb over 2 workouts.' })).toBeVisible();
+  await expect(page.locator('main .hi')).toHaveText('272');
+  await noKilograms(main(page));
+});
+
+test('editing an old workout leaves untouched weights alone', async ({ page }) => {
+  await progress(page, 'Overview', { logs: [workout(Date.now() - DAY, [['bench-press', [[60, 8, 2], [60, 8, 2]]]])] });
+  const edit = async () => page.getByRole('button', { name: /^Edit Upper A/ }).click();
+  const save = page.getByRole('button', { name: 'Save changes' });
+  const sets = async () => (await stored(page)).logs[0].exercises[0].sets;
+
+  await edit();
+  await expect(page.getByLabel('Weight in lb').first()).toHaveValue('132.3');
+  await page.getByLabel('Reps', { exact: true }).first().fill('9');
+  await save.click();
+  await expect(save).toBeHidden();
+  expect((await sets()).map((s) => [s.weight_kg, s.reps])).toEqual([[60, 9], [60, 8]]);
+
+  await edit();
+  await page.getByLabel('Weight in lb').first().fill('140,5');
+  await save.click();
+  await expect(save).toBeHidden();
+  const after = await sets();
+  expect(after[0].weight_kg).toBeCloseTo(63.73, 3);
+  expect(after[1].weight_kg).toBe(60);
+});
+
+test('measurements in pounds and inches', async ({ page }) => {
+  await progress(page, 'Body');
+  const error = page.locator('form.body-form .form-error');
+  const add = page.getByRole('button', { name: 'Add', exact: true });
+  const weight = page.getByLabel('Value in lb');
+  await weight.fill('8');
+  await add.click();
+  await expect(error).toHaveText('Enter your bodyweight in lb, like 177.5.');
+  await weight.fill('141');
+  await add.click();
+  await expect(error).toHaveText('');
+  await expect(page.locator('.tag .body-now')).toHaveText('141 lb');
+  await weight.fill('139,5');
+  await add.click();
+  await expect(page.locator('.tag .tag-sub')).toContainText('−1.5 lb since');
+  await expect(page.getByRole('img', { name: 'Bodyweight went from 141 to 139.5 lb over 2 entries.' })).toBeVisible();
+  const entries = (await stored(page)).body;
+  expect(entries[0].value).toBeCloseTo(141 * LB, 3);
+
+  await page.getByLabel('Measure').selectOption('Waist');
+  await page.getByLabel('Value in inches').fill('2');
+  await add.click();
+  await expect(error).toHaveText('Enter your waist in inches, like 33.');
+  await page.getByLabel('Value in inches').fill('33.5');
+  await add.click();
+  await expect(page.locator('section.card.measure .body-now')).toHaveText('33.5 in');
+  await noKilograms(main(page));
 });
