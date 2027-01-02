@@ -9,6 +9,7 @@ mod exercise_sheet;
 mod fx;
 mod height;
 mod icons;
+mod install;
 mod plan_tab;
 mod progress_tab;
 mod rest_alert;
@@ -317,9 +318,14 @@ fn App() -> impl IntoView {
         (Tab::Coach, "Coach", Icon::Message),
     ];
     let settings = RwSignal::new(false);
+    let guide = state.with_untracked(install::Guide::new);
+    provide_context(guide);
     let units = units::units(state);
 
     let shell = move || {
+        if guide.0.get().is_some() {
+            return view! { <install::InstallGuide /> }.into_any();
+        }
         view! {
         <header class="top">
             <h1 class="wordmark">"Zero-One"</h1>
@@ -397,6 +403,7 @@ fn App() -> impl IntoView {
                 .collect_view()}
         </nav>
         }
+        .into_any()
     };
     view! {
         <Show when=move || active.get() && open.0.get() fallback=shell>

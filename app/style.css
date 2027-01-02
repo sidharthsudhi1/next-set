@@ -2395,6 +2395,127 @@ button.checkin {
 }
 
 
+/* The home screen guide (install.rs): one Tag holding the steps, each with
+   the button to look for. The way out stays in reach at the bottom. */
+main.install {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: calc(28px + env(safe-area-inset-top));
+  padding-bottom: 0;
+}
+
+.install h1 {
+  margin: 0 0 10px;
+  font: 800 40px/0.95 var(--font-num);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.install h1:focus {
+  outline: none;
+}
+
+.install .lead {
+  max-width: 38ch;
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+
+.install ol {
+  margin: 0;
+  padding: 18px 20px 8px;
+  list-style: none;
+  counter-reset: step;
+}
+
+.install li {
+  display: grid;
+  grid-template-columns: 30px 1fr 44px;
+  align-items: center;
+  column-gap: 12px;
+  padding: 12px 0;
+  counter-increment: step;
+}
+
+.install li + li {
+  border-top: 1px solid var(--tag-line);
+}
+
+.install li::before {
+  content: counter(step);
+  font: 800 48px/0.9 var(--font-num);
+}
+
+.install li strong {
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.install li p {
+  margin: 2px 0 0;
+  color: var(--tag-muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* The button to look for, as it shows on the phone. */
+.install .look {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--tag-ink);
+  color: var(--tag);
+}
+
+.install .look .ico {
+  width: 24px;
+  height: 24px;
+}
+
+.install .link {
+  margin: 16px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+.install-actions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+  padding: 16px 0 calc(8px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+.install-actions .msg,
+.install-actions .keep {
+  margin: 0;
+  font-size: 14px;
+  text-align: center;
+}
+
+.install-actions .msg:empty {
+  display: none;
+}
+
+.install-actions button.primary {
+  min-height: 52px;
+}
+
+.install-actions button.quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
 /* Bottom sheet (sheet.rs). anime.js slides the panel; the backdrop fades. */
 dialog.sheet {
   position: fixed;

@@ -6,6 +6,7 @@ use leptos::prelude::*;
 
 #[derive(Clone, Copy)]
 pub enum Icon {
+    AddSquare,
     Alert,
     Bell,
     Calendar,
@@ -17,12 +18,17 @@ pub enum Icon {
     Clock,
     Close,
     Cloud,
+    Compass,
     Download,
     Dumbbell,
     Layers,
+    Link,
+    Menu,
     Message,
     More,
+    MoreVertical,
     Settings,
+    Share,
     Shield,
     Trash,
     Trophy,
@@ -32,6 +38,23 @@ pub enum Icon {
 impl Icon {
     fn paths(self) -> &'static str {
         match self {
+            Icon::AddSquare => {
+                r#"<rect width="18" height="18" x="3" y="3" rx="4"/><path d="M8 12h8"/><path d="M12 8v8"/>"#
+            }
+            Icon::Compass => {
+                r#"<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/>"#
+            }
+            Icon::Link => {
+                r#"<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>"#
+            }
+            Icon::Menu => r#"<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>"#,
+            Icon::MoreVertical => {
+                r#"<circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>"#
+            }
+            // Apple's Share: a box with an arrow out of its top.
+            Icon::Share => {
+                r#"<path d="M8 9H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2"/><path d="m8 6 4-4 4 4"/><path d="M12 2v13"/>"#
+            }
             Icon::Alert => {
                 r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#
             }

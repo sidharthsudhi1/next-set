@@ -228,13 +228,7 @@ pub fn DataTab() -> impl IntoView {
     let pending = RwSignal::new(None::<AppData>);
     let message = RwSignal::new(String::new());
 
-    let export = move |_| match state.with_untracked(storage::download_backup) {
-        Ok(()) => {
-            state.update(|d| d.last_backup_ms = Some(now_ms()));
-            message.set("Backup saved.".into());
-        }
-        Err(_) => message.set("Export failed.".into()),
-    };
+    let export = move |_| message.set(storage::export(state).into());
     let replace = move |_| {
         if let Some(mut data) = pending.get_untracked() {
             // Restoring is this phone's latest change, so its settings and
@@ -255,6 +249,7 @@ pub fn DataTab() -> impl IntoView {
             <UnitsPicker />
             <p class="muted">"Past weights stay the same, shown in the unit you pick."</p>
         </section>
+        <crate::install::InstallCard />
         <CloudBackup />
         <crate::rest_alert::RestAlertsCard />
         <CoachNotes />
