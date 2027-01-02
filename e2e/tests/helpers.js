@@ -19,9 +19,17 @@ export { expect };
 
 export const EQUIPMENT = ['Barbell', 'Dumbbells', 'Cable station', 'Machines', 'Pull-up bar', 'Bench'];
 
-export async function open(page, path = '/') {
+/** Opens the app. A phone browser's first visit starts on the home screen
+ *  guide, which most tests skip as a visitor would. */
+export async function open(page, path = '/', { guide = false } = {}) {
   await page.goto(path);
+  if (guide) {
+    await expect(page.locator('main.install')).toBeVisible();
+    return;
+  }
   // A workout in progress fills the screen instead of the tabs.
+  await expect(page.locator('nav.tabs, main.workout, main.install')).toHaveCount(1);
+  if (await page.locator('main.install').count()) await page.getByRole('button', { name: 'Continue in browser' }).click();
   await expect(page.locator('nav.tabs, main.workout')).toHaveCount(1);
   if (await page.locator('nav.tabs').count()) await expect(page.locator('nav.tabs button')).toHaveCount(4);
 }
