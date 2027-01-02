@@ -66,9 +66,12 @@ test('height in feet and inches', async ({ page }) => {
   const feet = setup(page).getByLabel('Height, feet');
   const inches = setup(page).getByLabel('Height, inches');
   await feet.fill('5');
-  await inches.fill('14');
-  await plan(page).click();
-  await expect(setupError(page)).toHaveText('Enter your height in feet and inches, like 5 and 9.');
+  // Five feet and nothing more needs a 0: it may be half typed.
+  for (const wrong of ['', '14']) {
+    await inches.fill(wrong);
+    await plan(page).click();
+    await expect(setupError(page)).toHaveText('Enter your height in feet and inches, like 5 and 9.');
+  }
   await inches.fill('9');
 
   // What was typed in the other unit is never read as centimetres.
@@ -113,6 +116,10 @@ test('height in About you, in both units', async ({ page }) => {
   await page.reload();
   await body(page);
   await expect(about.getByLabel('Height, inches')).toHaveValue('10');
+  await about.getByLabel('Height, inches').fill('');
+  await about.getByLabel('Height, inches').blur();
+  await expect(about.locator('.form-error')).toHaveText('Enter your height in feet and inches, like 5 and 9.');
+  expect((await stored(page)).settings.height_cm).toBeCloseTo(177.8, 2);
   await about.getByLabel('Height, feet').fill('');
   await about.getByLabel('Height, inches').fill('');
   await about.getByLabel('Height, inches').blur();
@@ -137,7 +144,7 @@ test('the Lose weight card shows weight, pace and lifts', async ({ page }) => {
   await expect(card(page).getByRole('heading', { name: 'Lose weight' })).toBeVisible();
   await expect(card(page).locator('.tag-num')).toHaveText('79 kg');
   await expect(card(page)).toContainText('0.5 kg a week down. Steady.');
-  await expect(card(page)).toContainText("Lifts: shown once you've done a lift twice.");
+  await expect(card(page)).toContainText("Lifts: shown once you've done a weighted lift twice lately.");
   // First on the screen.
   await expect(page.locator('main section').first()).toHaveClass(/goal-card/);
 

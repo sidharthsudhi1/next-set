@@ -62,14 +62,15 @@ impl Height {
                 if feet.is_empty() && inches.is_empty() {
                     return Ok(None);
                 }
-                let inches = if inches.is_empty() {
-                    Some(0.0)
-                } else {
-                    inches.parse::<f32>().ok()
-                };
+                // Feet alone may be half typed: a round height needs a 0.
                 feet.parse::<u8>()
                     .ok()
-                    .zip(inches.filter(|i| (0.0..12.0).contains(i)))
+                    .zip(
+                        inches
+                            .parse::<f32>()
+                            .ok()
+                            .filter(|i| (0.0..12.0).contains(i)),
+                    )
                     .map(|(feet, inches)| f32::from(feet) * 12.0 + inches)
             }
         };
